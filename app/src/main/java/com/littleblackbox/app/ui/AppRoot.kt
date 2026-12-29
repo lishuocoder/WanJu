@@ -75,6 +75,7 @@ import com.littleblackbox.app.ui.pages.FavFolderLinksPage
 import com.littleblackbox.app.ui.pages.FavFoldersPage
 import com.littleblackbox.app.ui.pages.FollowersPage
 import com.littleblackbox.app.ui.pages.FollowingPage
+import com.littleblackbox.app.ui.pages.GameDetailPage
 import com.littleblackbox.app.ui.pages.HistoryPage
 import com.littleblackbox.app.ui.pages.HomePage
 import com.littleblackbox.app.ui.pages.HotPage
@@ -420,6 +421,7 @@ private fun DetailSlot(entry: DetailSlotEntry, navigator: AppNavigator) {
             is Screen.Post -> PostDetailPage(screen.linkId, navigator)
             is Screen.Topic -> TopicDetailPage(screen.topicId, screen.name, navigator)
             is Screen.User -> UserProfilePage(screen.userId, screen.fallbackName, navigator)
+            is Screen.Game -> GameDetailPage(screen.appId, screen.name, screen.gameType, navigator)
             Screen.AllCategories -> AllCategoriesPage(navigator)
             Screen.Following -> FollowingPage(navigator)
             Screen.Followers -> FollowersPage(navigator)

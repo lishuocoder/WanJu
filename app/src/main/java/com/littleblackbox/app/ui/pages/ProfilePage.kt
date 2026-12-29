@@ -284,7 +284,7 @@ fun ProfilePage(navigator: AppNavigator) {
                     )
                     ArrowPreference(
                         title = "消息中心",
-                        summary = "评论回复、赞与收藏、关注和 @我的",
+                        summary = "评论回复、赞与收藏、关注、@我的与官方消息",
                         onClick = { navigator.push(Screen.Messages) },
                     )
                     HorizontalDivider(
@@ -293,7 +293,7 @@ fun ProfilePage(navigator: AppNavigator) {
                     )
                     ArrowPreference(
                         title = "浏览历史",
-                        summary = "本机保存最近看过的帖子（最多 30 条）",
+                        summary = "云端同步的浏览内容、游戏与数据库记录",
                         onClick = { navigator.push(Screen.History) },
                     )
                     HorizontalDivider(

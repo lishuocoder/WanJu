@@ -139,11 +139,18 @@ internal fun parseTopic(o: JsonObject): Topic {
     // 实测部分社区（校园生活、动漫、影视、职场工作、绘画等）的 pic_url 是一张横向纯色纹理底图，
     // 官方在其上叠加图标；真正的方形图标在 small_pic_url。图标展示统一用 iconUrl。
     val icon = cleanUrl(o.str("small_pic_url")).ifBlank { pic }
+    // 社区对应某款游戏时：帖子 topic 里是 app_id + game_type，社区目录里嵌套在 game.app_id 中
+    val gameAppId = o.long("app_id").takeIf { it != 0L }
+        ?: o.obj("game")?.long("app_id")?.takeIf { it != 0L }
+        ?: 0L
+    val gameType = o.str("game_type").ifBlank { o.obj("game")?.str("game_type").orEmpty() }
     return Topic(
         topicId = o.long("topic_id").takeIf { it != 0L } ?: o.long("id"),
         name = o.str("name").ifBlank { o.str("title") },
         picUrl = pic,
         iconUrl = icon,
+        gameAppId = gameAppId,
+        gameType = gameType,
     )
 }
 
@@ -1124,3 +1131,251 @@ internal fun parseUserLinksPage(result: JsonObject, limit: Int): Pair<List<LinkI
 
 /** 空 JSON 对象工厂。 */
 internal fun emptyJsonObject(): JsonObject = buildJsonObject { }
+
+/** 举报原因列表：接口 result 可能是字符串数组，也可能是对象数组（取 reason / name / title）。 */
+internal fun parseReportReasons(root: JsonObject): List<String> {
+    val arr = (root["result"] as? JsonArray)
+        ?: root.arr("reasons")
+        ?: root.arr("reason_list")
+        ?: root.arr("list")
+        ?: return emptyList()
+    return arr.mapNotNull { el ->
+        val text = when (el) {
+            is JsonPrimitive -> el.content
+            is JsonObject -> el.str("reason").ifBlank { el.str("name") }.ifBlank { el.str("title") }.ifBlank { el.str("text") }
+            else -> ""
+        }.trim()
+        text.takeIf { it.isNotEmpty() }
+    }.distinct()
+}
+
+/** 作者卡片信息（author_info）：解析用户资料、是否已拉黑与关注状态。 */
+internal fun parseAuthorInfo(result: JsonObject): AuthorInfo {
+    val a = result.obj("author_info") ?: result
+    val bbs = a.obj("bbs_info")
+    val blocking = bbs?.bool("blocking", false) ?: a.bool("blocking", false)
+    val followStatus = bbs?.int("follow_status") ?: a.int("follow_status")
+    return AuthorInfo(
+        user = parseUser(a),
+        blocking = blocking,
+        signature = a.str("signature").trim(),
+        followStatus = followStatus,
+    )
+}
+
+/** @ 用户搜索候选（/bbs/app/api/at/search 的 result.users[]）。 */
+internal fun parseAtUsers(result: JsonObject): List<UserBrief> {
+    val arr = result.arr("users") ?: result.arr("user_list") ?: result.arr("list") ?: return emptyList()
+    return arr.objects()
+        .map { parseUser(it) }
+        .filter { it.userId.isNotBlank() || it.username.isNotBlank() }
+        .distinctBy { it.userId.ifBlank { it.username } }
+}
+
+/**
+ * 云端浏览历史（/bbs/app/profile/history/visit 的 result.history_visit[]）：
+ * - type = link：content { linkid, title, image, extra_tag }；
+ * - type = game：content { name, image, game_type, steam_appid }；
+ * - type = wiki_article：content { title, image, extra_tag }。
+ */
+internal fun parseVisitHistory(result: JsonObject, limit: Int): VisitHistoryPage {
+    val arr = result.arr("history_visit") ?: result.arr("list") ?: result.arr("items") ?: return VisitHistoryPage()
+    val items = arr.objects().mapNotNull { o ->
+        val type = o.str("type").ifBlank { o.str("object_type") }.trim()
+        val content = o.obj("content") ?: o
+        val timestamp = o.long("timestamp").takeIf { it > 0L } ?: o.long("time")
+        val title = content.str("title").ifBlank { content.str("name") }.trim()
+        val image = cleanUrl(content.str("image").ifBlank { content.str("cover") })
+        val linkId = content.long("linkid").takeIf { it != 0L }
+            ?: content.long("link_id").takeIf { it != 0L }
+            ?: (if (type == "link") o.long("id").takeIf { it != 0L } ?: 0L else 0L)
+        val steamAppId = content.long("steam_appid").takeIf { it != 0L }
+            ?: content.long("appid").takeIf { it != 0L }
+            ?: (if (type == "game") o.long("id").takeIf { it != 0L } ?: 0L else 0L)
+        val resolvedType = type.ifBlank { if (steamAppId > 0L) "game" else "link" }
+        if (title.isBlank() && linkId == 0L && steamAppId == 0L) null else VisitHistoryItem(
+            type = resolvedType,
+            timestamp = timestamp,
+            title = title,
+            image = image,
+            extraTag = content.str("extra_tag").trim(),
+            linkId = linkId,
+            steamAppId = steamAppId,
+            gameType = content.str("game_type").trim(),
+        )
+    }
+    return VisitHistoryPage(items = items, hasMore = limit > 0 && items.size >= limit)
+}
+
+/** 官方消息列表（/bbs/notify/official_msg_v2/list）：result.entry_info.name + result.messages[]。 */
+internal fun parseOfficialMessages(result: JsonObject, limit: Int): OfficialMessagePage {
+    val entry = result.obj("entry_info")
+    val messages = result.arr("messages")?.objects().orEmpty().map { o ->
+        OfficialMessage(
+            timestamp = o.long("timestamp").takeIf { it > 0L } ?: o.long("time"),
+            title = stripHtml(o.str("title")).trim(),
+            text = stripHtml(o.str("text").ifBlank { o.str("content") }).trim(),
+            thumb = cleanUrl(o.str("thumb").ifBlank { o.str("image") }),
+            largeThumb = o.int("thumb_size") == 2,
+            senderName = o.str("sender_name").trim(),
+            senderAvatar = cleanUrl(o.str("sender_avatar")),
+            protocol = o.str("protocol").trim(),
+        )
+    }
+    return OfficialMessagePage(
+        entryName = entry?.str("name").orEmpty().trim(),
+        messages = messages,
+        hasMore = limit > 0 && messages.size >= limit,
+    )
+}
+
+/** 从官方消息的 protocol（heybox://{...}）中解析可跳转的帖子 / 用户 / 网页地址。 */
+internal fun parseOfficialTarget(protocol: String): OfficialTarget? {
+    val raw = protocol.trim()
+    if (raw.isEmpty()) return null
+    val brace = raw.indexOf('{')
+    if (brace >= 0) {
+        val obj = runCatching {
+            lenientJson.parseToJsonElement(raw.substring(brace)) as? JsonObject
+        }.getOrNull()
+        if (obj != null) {
+            var linkId: Long? = null
+            var userId: String? = null
+            var url: String? = null
+            fun walk(el: JsonElement?) {
+                when (el) {
+                    is JsonObject -> for ((k, v) in el) {
+                        val key = k.lowercase()
+                        if (v is JsonPrimitive) {
+                            val c = v.content.trim()
+                            when {
+                                key == "link_id" || key == "linkid" || key == "link" -> {
+                                    if (linkId == null) linkId = c.toLongOrNull()?.takeIf { it > 0L }
+                                }
+                                key == "user_id" || key == "userid" -> {
+                                    if (userId == null && c.isNotEmpty() && c != "0") userId = c
+                                }
+                                key == "url" && c.startsWith("http") -> {
+                                    if (url == null) url = cleanUrl(c).takeIf { it.isNotBlank() }
+                                }
+                            }
+                        } else {
+                            walk(v)
+                        }
+                    }
+                    is JsonArray -> el.forEach { walk(it) }
+                    else -> Unit
+                }
+            }
+            walk(obj)
+            if (linkId != null || userId != null || url != null) return OfficialTarget(linkId, userId, url)
+        }
+    }
+    val directLink = Regex("\"(?:link_id|linkId|linkid)\"\\s*:\\s*\"?(\\d+)").find(raw)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0L }
+    val directUser = Regex("\"(?:user_id|userId|userid)\"\\s*:\\s*\"([^\"]+)\"").find(raw)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+    val directUrl = Regex("\"url\"\\s*:\\s*\"(https?://[^\"]+)\"").find(raw)?.groupValues?.get(1)?.let { cleanUrl(it) }?.takeIf { it.isNotBlank() }
+    return if (directLink != null || directUser != null || directUrl != null) OfficialTarget(directLink, directUser, directUrl) else null
+}
+
+/** 游戏详情解析（/game/get_game_detail/）：基础信息、评分、关注状态、媒体、标签、相关推荐等。 */
+internal fun parseGameDetail(result: JsonObject): GameDetail {
+    val rawAppId = result.long("appid").takeIf { it != 0L } ?: result.long("steam_appid")
+    val steamAppId = result.long("steam_appid").takeIf { it != 0L } ?: rawAppId
+    val topic = result.obj("topic_detail")
+    val followState = result.str("follow_state").ifBlank { result.str("follow_state_v2") }.lowercase()
+    val followed = followState == "following" || followState == "followed" || result.int("bind_follow") == 1
+    val media = result.arr("screenshots")?.objects().orEmpty().mapNotNull { s ->
+        val thumb = cleanUrl(s.str("thumbnail").ifBlank { s.str("thumb") }.ifBlank { s.str("image") })
+        val url = cleanUrl(s.str("url"))
+        if (thumb.isBlank() && url.isBlank()) null else GameMedia(
+            url = url.ifBlank { thumb },
+            thumbnail = thumb.ifBlank { url },
+            isVideo = s.str("type").lowercase() == "movie",
+        )
+    }
+    var releaseDate = ""
+    var developer = ""
+    var publisher = ""
+    result.arr("menu_v2")?.objects().orEmpty().forEach { item ->
+        val value = item.str("value").trim()
+        when (item.str("type")) {
+            "release_date" -> if (releaseDate.isBlank()) releaseDate = value
+            "developer" -> if (developer.isBlank()) developer = value
+            "publisher" -> if (publisher.isBlank()) publisher = value
+        }
+    }
+    val platforms = result.arr("platforms_list")?.objects().orEmpty()
+        .mapNotNull { it.str("name").trim().ifBlank { null } }
+        .distinct()
+    val tags = buildList {
+        if (result.bool("is_free")) add("免费")
+        addAll(platforms)
+        result.arr("common_tags")?.objects().orEmpty().forEach { tag ->
+            tag.arr("desc_list")?.strings().orEmpty().forEach { d ->
+                val t = d.trim()
+                if (t.isNotEmpty()) add(t)
+            }
+        }
+    }.distinct().take(8)
+    val awards = result.arr("game_award")?.objects().orEmpty().mapNotNull { a ->
+        listOf(a.str("desc").trim(), a.str("detail_name").trim())
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .ifBlank { null }
+    }.take(4)
+    val moreLike = result.arr("morelike")?.objects().orEmpty().mapNotNull { g ->
+        val id = g.long("steam_appid").takeIf { it != 0L } ?: g.long("appid").takeIf { it != 0L } ?: return@mapNotNull null
+        GameBrief(
+            appId = id,
+            name = g.str("name").trim(),
+            image = cleanUrl(g.str("image")),
+            gameType = g.str("game_type").ifBlank { "pc" },
+        )
+    }.take(12)
+    val commentStats = result.obj("comment_stats")
+    val scoreCount = commentStats?.let { st ->
+        st.str("score_comment").toDoubleOrNull()?.toInt() ?: st.int("score_comment")
+    } ?: 0
+    return GameDetail(
+        appId = rawAppId,
+        steamAppId = steamAppId,
+        name = result.str("name").trim(),
+        nameEn = result.str("name_en").trim(),
+        icon = cleanUrl(result.str("appicon").ifBlank { result.str("icon") }),
+        cover = cleanUrl(result.str("image").ifBlank { result.str("cover") }),
+        score = result.str("score").trim(),
+        scoreDesc = result.str("score_desc").trim(),
+        scoreCount = scoreCount,
+        followNum = result.int("follow_num"),
+        followNumStr = result.str("follow_num_str").trim(),
+        followed = followed,
+        isFree = result.bool("is_free"),
+        purchaseUrl = cleanUrl(result.str("purchase_url")),
+        gameType = result.str("game_type").ifBlank { "pc" },
+        description = stripHtml(result.str("about_the_game").ifBlank { result.str("description") }).trim(),
+        media = media,
+        tags = tags,
+        releaseDate = releaseDate,
+        developer = developer,
+        publisher = publisher,
+        awards = awards,
+        topicId = topic?.long("topic_id") ?: 0L,
+        topicName = topic?.str("name").orEmpty().trim(),
+        moreLike = moreLike,
+    )
+}
+
+/** 构造举报表单：链接举报只带 link_id，评论举报只带 comment_id（与网页端一致，另一字段为空串）。 */
+internal fun buildReportForm(
+    objectType: String,
+    reason: String,
+    desc: String,
+    linkId: Long = 0L,
+    commentId: Long = 0L,
+): Map<String, Any?> = linkedMapOf(
+    "object_type" to objectType,
+    "report_desc" to desc,
+    "report_reason" to reason,
+    "link_id" to if (objectType == "link") linkId else "",
+    "comment_id" to if (objectType == "comment") commentId else "",
+)

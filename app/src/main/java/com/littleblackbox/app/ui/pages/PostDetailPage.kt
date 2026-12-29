@@ -74,7 +74,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
-import com.littleblackbox.app.data.BrowseHistoryItem
 import com.littleblackbox.app.data.Comment
 import com.littleblackbox.app.data.CommentFloor
 import com.littleblackbox.app.data.EmojiCatalog
@@ -148,6 +147,7 @@ import top.yukonga.miuix.kmp.icon.symbol.LikeSelected
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Reply
+import top.yukonga.miuix.kmp.icon.symbol.Report
 import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.icon.symbol.Starred
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -264,6 +264,8 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
     var deletePostBusy by remember(linkId) { mutableStateOf(false) }
     var deleteCommentTarget by remember(linkId) { mutableStateOf<Comment?>(null) }
     var deleteCommentBusy by remember(linkId) { mutableStateOf(false) }
+    var reportTarget by remember(linkId) { mutableStateOf<ReportTarget?>(null) }
+    var authorCardTarget by remember(linkId) { mutableStateOf<AuthorCardTarget?>(null) }
 
     val loggedIn = session.isLoggedIn
     val profileUserId = session.profile?.userId
@@ -294,20 +296,6 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
         } finally {
             loading = false
         }
-    }
-
-    // 记录本机浏览历史：帖子详情首次加载成功后写入（去重置顶，最多保留 30 条）
-    LaunchedEffect(linkId, detail?.link?.linkId) {
-        val link = detail?.link ?: return@LaunchedEffect
-        Graph.browseHistory.record(
-            BrowseHistoryItem(
-                linkId = linkId,
-                title = link.title,
-                author = link.user.username,
-                cover = link.imgs.firstOrNull() ?: link.videoThumb,
-                viewedAt = System.currentTimeMillis() / 1000,
-            ),
-        )
     }
 
     // 切换到另一篇帖子（同一组合位置复用）时清空输入框
@@ -346,6 +334,15 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
         toast("请先登录小黑盒账号")
         navigator.push(Screen.Login)
         return false
+    }
+
+    /** 打开话题：关联了游戏的社区优先进入游戏详情页，其余进入社区帖子列表。 */
+    fun openTopic(topic: Topic) {
+        if (topic.gameAppId > 0L) {
+            navigator.push(Screen.Game(topic.gameAppId, topic.name.trim(), topic.gameType.ifBlank { "pc" }))
+        } else {
+            navigator.push(Screen.Topic(topic.topicId, topic.name))
+        }
     }
 
     fun loadMore() {
@@ -822,6 +819,23 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                                 MiuixIcon(MiuixIcons.Symbol.Delete, "删除帖子", Modifier.size(22.dp))
                             }
                         }
+                        if (!isOwner) {
+                            IconButton(
+                                onClick = {
+                                    if (requireLogin()) {
+                                        reportTarget = ReportTarget(
+                                            linkId = link.linkId,
+                                            author = link.user,
+                                            preview = link.title.ifBlank { link.description },
+                                        )
+                                    }
+                                },
+                                minWidth = 44.dp,
+                                minHeight = 44.dp,
+                            ) {
+                                MiuixIcon(MiuixIcons.Symbol.Report, "举报帖子", Modifier.size(22.dp))
+                            }
+                        }
                         IconButton(
                             onClick = { showShareDialog = true },
                             minWidth = 44.dp,
@@ -957,10 +971,20 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                                 supported = { c -> supportOverrides[c.id] ?: c.supported },
                                 onLike = { c -> toggleSupport(c) },
                                 onReply = { root, target -> startReply(root, target) },
-                                onUserClick = { user -> navigator.push(Screen.User(user.userId, user.displayName)) },
+                                onUserClick = { c -> authorCardTarget = AuthorCardTarget(c.user.userId, c.user.displayName, commentId = c.id) },
                                 onOpenImages = { images, index -> preview = images to index },
                                 onExpandSub = { root, loadMore -> loadSubComments(root, loadMore) },
                                 onDelete = { c -> deleteCommentTarget = c },
+                                onReport = { c ->
+                                    if (requireLogin()) {
+                                        reportTarget = ReportTarget(
+                                            linkId = linkId,
+                                            commentId = c.id,
+                                            author = c.user,
+                                            preview = c.text,
+                                        )
+                                    }
+                                },
                             )
                         }
                         item(key = "c_floors_footer") {
@@ -1010,8 +1034,8 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                     item(key = "post_header") {
                         PostHeader(
                             link = current.link,
-                            onUserClick = { navigator.push(Screen.User(current.link.user.userId, current.link.user.displayName)) },
-                            onTopicClick = { navigator.push(Screen.Topic(it.topicId, it.name)) },
+                            onUserClick = { authorCardTarget = AuthorCardTarget(current.link.user.userId, current.link.user.displayName, linkId = current.link.linkId) },
+                            onTopicClick = { openTopic(it) },
                             onOpenVideo = { url -> videoUrl = url },
                             onOpenImages = { images, index -> preview = images to index },
                         )
@@ -1051,10 +1075,20 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                             supported = { c -> supportOverrides[c.id] ?: c.supported },
                             onLike = { c -> toggleSupport(c) },
                             onReply = { root, target -> startReply(root, target) },
-                            onUserClick = { user -> navigator.push(Screen.User(user.userId, user.displayName)) },
+                            onUserClick = { c -> authorCardTarget = AuthorCardTarget(c.user.userId, c.user.displayName, commentId = c.id) },
                             onOpenImages = { images, index -> preview = images to index },
                             onExpandSub = { root, loadMore -> loadSubComments(root, loadMore) },
                             onDelete = { c -> deleteCommentTarget = c },
+                            onReport = { c ->
+                                if (requireLogin()) {
+                                    reportTarget = ReportTarget(
+                                        linkId = linkId,
+                                        commentId = c.id,
+                                        author = c.user,
+                                        preview = c.text,
+                                    )
+                                }
+                            },
                         )
                     }
 
@@ -1082,7 +1116,7 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                                 link = item,
                                 onClick = { navigator.push(Screen.Post(item.linkId)) },
                                 onUserClick = { if (item.user.userId.isNotBlank()) navigator.push(Screen.User(item.user.userId, item.user.displayName)) },
-                                onTopicClick = { navigator.push(Screen.Topic(it.topicId, it.name)) },
+                                onTopicClick = { openTopic(it) },
                             )
                         }
                     }
@@ -1301,6 +1335,32 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                 )
             }
         }
+    }
+
+    // 举报帖子 / 评论弹窗
+    reportTarget?.let { target ->
+        PostReportDialog(
+            target = target,
+            onDismiss = { reportTarget = null },
+            onNeedLogin = {
+                reportTarget = null
+                authorCardTarget = null
+                navigator.push(Screen.Login)
+            },
+        )
+    }
+
+    // 作者名片弹窗
+    authorCardTarget?.let { target ->
+        AuthorCardDialog(
+            target = target,
+            onDismiss = { authorCardTarget = null },
+            onOpenProfile = {
+                authorCardTarget = null
+                navigator.push(Screen.User(target.userId, target.fallbackName))
+            },
+            onNeedLogin = { navigator.push(Screen.Login) },
+        )
     }
     }
 }

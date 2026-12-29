@@ -780,6 +780,111 @@ class XhhRepository(private val client: XhhClient, val session: SessionStore) {
             rnd = true,
         )
     }
+
+    // ---------------- 举报 / 作者信息 / 拉黑 ----------------
+
+    /** 举报原因列表：objectType 为 "link"（帖子）或 "comment"（评论）；评论举报网页端 link_id 传空串。 */
+    suspend fun forbidReasons(objectType: String, linkId: Long? = null): List<String> {
+        val params = linkedMapOf<String, Any?>(
+            "type" to "report",
+            "object_type" to objectType,
+        )
+        params["link_id"] = if (objectType == "link") (linkId ?: 0L) else ""
+        return parseReportReasons(client.get("/bbs/app/api/get/forbid_reason", params))
+    }
+
+    /** 帖子 / 评论作者信息（含是否已拉黑）；linkId 与 commentId 二选一。 */
+    suspend fun authorInfo(linkId: Long? = null, commentId: Long? = null): AuthorInfo {
+        val params = linkedMapOf<String, Any?>()
+        if (linkId != null && linkId > 0L) params["link_id"] = linkId
+        if (commentId != null && commentId > 0L) params["comment_id"] = commentId
+        return parseAuthorInfo(client.get("/bbs/app/link/author_info", params))
+    }
+
+    /** 举报帖子。 */
+    suspend fun reportLink(linkId: Long, reason: String, desc: String = "") {
+        client.post(
+            "/bbs/app/link/report",
+            buildReportForm("link", reason, desc, linkId = linkId),
+            offset = 0,
+        )
+    }
+
+    /** 举报评论。 */
+    suspend fun reportComment(commentId: Long, reason: String, desc: String = "") {
+        client.post(
+            "/bbs/app/comment/report",
+            buildReportForm("comment", reason, desc, commentId = commentId),
+            offset = 0,
+        )
+    }
+
+    /** 拉黑用户（relation_type = -1）。 */
+    suspend fun blockUser(userId: String) {
+        client.post(
+            "/bbs/app/profile/build/relation",
+            linkedMapOf("relation_type" to -1, "userid" to userId),
+            offset = 0,
+        )
+    }
+
+    // ---------------- @ 用户 ----------------
+
+    /** @用户候选搜索；关键词空白时直接返回空列表，接口失败不打断输入。 */
+    suspend fun atSearch(keyword: String): List<UserBrief> {
+        val q = keyword.trim()
+        if (q.isEmpty()) return emptyList()
+        return runCatching {
+            parseAtUsers(client.get("/bbs/app/api/at/search", linkedMapOf("q" to q)))
+        }.getOrDefault(emptyList())
+    }
+
+    // ---------------- 云浏览历史 ----------------
+
+    /** 云端浏览历史（按类型 all / link / game / wiki_article 分页）。 */
+    suspend fun visitHistory(type: String, offset: Int, limit: Int = 30): VisitHistoryPage {
+        val params = linkedMapOf<String, Any?>(
+            "dw" to 604,
+            "type" to type,
+            "offset" to offset,
+            "limit" to limit,
+        )
+        return parseVisitHistory(client.get("/bbs/app/profile/history/visit", params), limit)
+    }
+
+    // ---------------- 官方消息 ----------------
+
+    /** 官方消息列表（匿名可读，lastval 传上一页最后一条 timestamp）。 */
+    suspend fun officialMessages(offset: Int = 0, lastval: String = "", limit: Int = 20): OfficialMessagePage {
+        val params = linkedMapOf<String, Any?>(
+            "offset" to offset,
+            "limit" to limit,
+            "lastval" to lastval,
+        )
+        return parseOfficialMessages(client.get("/bbs/notify/official_msg_v2/list", params), limit)
+    }
+
+    // ---------------- 游戏详情 ----------------
+
+    /** 游戏详情；gameType 为 pc / console / mobile，默认 pc。 */
+    suspend fun gameDetail(appId: Long, gameType: String = "pc"): GameDetail {
+        val path = when (gameType.lowercase()) {
+            "console" -> "/game/console/get_game_detail/"
+            "mobile" -> "/game/mobile/get_game_detail/"
+            else -> "/game/get_game_detail/"
+        }
+        return parseGameDetail(client.get(path, linkedMapOf("appid" to appId)))
+    }
+
+    /** 关注 / 取消关注游戏（需登录）。 */
+    suspend fun followGame(steamAppId: Long, follow: Boolean) {
+        val path = if (follow) "/account/follow_game/" else "/account/unfollow_game/"
+        client.post(
+            path,
+            linkedMapOf("steam_appid" to steamAppId.toString(), "source" to "link"),
+            offset = 0,
+        )
+    }
 }
 
 /** 构造发表评论表单：无图时完全省略 imgs 字段；多图 URL 以 ";" 连接。 */

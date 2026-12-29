@@ -14,6 +14,8 @@ sealed interface Screen {
     data class Post(val linkId: Long) : Screen
     data class Topic(val topicId: Long, val name: String = "") : Screen
     data class User(val userId: String, val fallbackName: String = "") : Screen
+    /** 游戏详情页：appId 为 Steam appid（移动端游戏为对应 appid），gameType 为 pc / console / mobile。 */
+    data class Game(val appId: Long, val name: String = "", val gameType: String = "pc") : Screen
     data object AllCategories : Screen
     data object Following : Screen
     /** 粉丝列表（我的页点击「粉丝」进入）。 */
@@ -27,9 +29,9 @@ sealed interface Screen {
     data class Publish(val editLinkId: Long? = null, val asDraft: Boolean = false) : Screen
     data object Login : Screen
     data object Settings : Screen
-    /** 消息通知中心（回复 / 赞与收藏 / 关注 / @我的）。 */
+    /** 消息通知中心（回复 / 赞与收藏 / 关注 / @我的 / 官方消息）。 */
     data object Messages : Screen
-    /** 本机浏览历史（最近 30 条）。 */
+    /** 云端浏览历史（按内容 / 游戏 / 数据库分类）。 */
     data object History : Screen
     /** 服务端草稿箱（图文帖草稿，可继续编辑、发布或删除）。 */
     data object Drafts : Screen
@@ -131,6 +133,7 @@ internal fun Screen.encodeToString(): String = when (this) {
     is Screen.Post -> "post${FIELD_SEP}$linkId"
     is Screen.Topic -> "topic${FIELD_SEP}$topicId${FIELD_SEP}$name"
     is Screen.User -> "user${FIELD_SEP}$userId${FIELD_SEP}$fallbackName"
+    is Screen.Game -> "game${FIELD_SEP}$appId${FIELD_SEP}$name${FIELD_SEP}$gameType"
     Screen.AllCategories -> "all_categories"
     Screen.Following -> "following"
     Screen.Followers -> "followers"
@@ -153,6 +156,9 @@ internal fun decodeScreen(raw: String): Screen? {
             Screen.Topic(it, parts.getOrElse(2) { "" })
         }
         "user" -> parts.getOrNull(1)?.let { Screen.User(it, parts.getOrElse(2) { "" }) }
+        "game" -> parts.getOrNull(1)?.toLongOrNull()?.let {
+            Screen.Game(it, parts.getOrElse(2) { "" }, parts.getOrElse(3) { "pc" }.ifBlank { "pc" })
+        }
         "all_categories" -> Screen.AllCategories
         "following" -> Screen.Following
         "followers" -> Screen.Followers

@@ -1,5 +1,7 @@
 package com.littleblackbox.app.ui.pages
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,22 +17,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.littleblackbox.app.data.Graph
 import com.littleblackbox.app.data.MessageItem
+import com.littleblackbox.app.data.OfficialMessage
+import com.littleblackbox.app.data.parseOfficialTarget
 import com.littleblackbox.app.ui.AppNavigator
 import com.littleblackbox.app.ui.PageResult
 import com.littleblackbox.app.ui.PagedList
@@ -44,31 +52,48 @@ import com.littleblackbox.app.ui.components.LevelBadge
 import com.littleblackbox.app.ui.components.LoadingView
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
 import com.littleblackbox.app.ui.components.LoginRequiredView
+import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.PagerFooter
 import com.littleblackbox.app.ui.components.SubPageScaffold
 import com.littleblackbox.app.ui.components.XImage
 import com.littleblackbox.app.ui.components.formatTime
+import com.littleblackbox.app.ui.components.rememberToaster
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Notifications
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 消息中心 Tab：listType 0 评论回复 / 1 赞与收藏；messageType 4 关注 / 16 @我的。 */
-private data class MessageTab(val label: String, val listType: Int? = null, val messageType: Int? = null)
+/**
+ * 消息中心 Tab：listType 0 评论回复 / 1 赞与收藏；messageType 4 关注 / 16 @我的；
+ * official 为官方消息（接口匿名可读，不要求登录）。
+ */
+private data class MessageTab(
+    val label: String,
+    val listType: Int? = null,
+    val messageType: Int? = null,
+    val official: Boolean = false,
+)
 
 private val MESSAGE_TABS = listOf(
     MessageTab("评论回复", listType = 0),
     MessageTab("赞与收藏", listType = 1),
     MessageTab("关注", messageType = 4),
     MessageTab("@我的", messageType = 16),
+    MessageTab("官方", official = true),
 )
 
 private fun messageKey(m: MessageItem): String =
     m.messageId.ifBlank { "${m.timestamp}_${m.user.userId}_${m.messageType}_${m.text.take(24)}" }
 
+private fun officialMessageKey(m: OfficialMessage): String =
+    "${m.timestamp}_${m.title.hashCode()}_${m.text.hashCode()}"
+
 /**
- * 消息通知中心（需要登录）：
- * - 评论回复 / 赞与收藏 / 关注 / @我的 四个 Tab，各自独立分页；
- * - 点击消息优先跳转到关联帖子，没有关联帖子时跳转到触发消息的用户主页。
+ * 消息通知中心：
+ * - 评论回复 / 赞与收藏 / 关注 / @我的 / 官方 五个 Tab，各自独立分页；
+ * - 前四个 Tab 需要登录，点击消息优先跳转到关联帖子，没有关联帖子时跳转到触发消息的用户主页；
+ * - 官方消息 Tab 匿名可读，点击按 protocol 解析出的目标跳转帖子 / 用户 / 网页。
  */
 @Composable
 fun MessagesPage(navigator: AppNavigator) {
@@ -97,59 +122,217 @@ fun MessagesPage(navigator: AppNavigator) {
             )
         }
     }
-    LaunchedEffect(pager) { if (loggedIn) pager.initialLoad() }
+    LaunchedEffect(pager) { if (loggedIn && !tab.official) pager.initialLoad() }
 
     SubPageScaffold(title = "消息中心", onBack = { navigator.pop() }) { inner ->
         Box(Modifier.fillMaxSize().padding(inner)) {
-            if (!loggedIn) {
-                LoginRequiredView(
-                    message = "登录后才能查看消息通知",
-                    onLogin = { navigator.push(Screen.Login) },
+            Column(Modifier.fillMaxSize()) {
+                AppTabRow(
+                    tabs = MESSAGE_TABS.map { it.label },
+                    selectedTabIndex = safeTabIndex,
+                    onTabSelected = { tabIndex = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 )
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    AppTabRow(
-                        tabs = MESSAGE_TABS.map { it.label },
-                        selectedTabIndex = safeTabIndex,
-                        onTabSelected = { tabIndex = it },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
-                    Box(Modifier.fillMaxWidth().weight(1f)) {
-                        when {
-                            pager.isLoading && pager.items.isEmpty() -> LoadingView()
-                            pager.error != null && pager.items.isEmpty() -> ErrorView(
-                                message = pager.error.orEmpty(),
-                                onRetry = { pager.retry(scope) },
-                            )
-                            pager.items.isEmpty() -> EmptyView("暂时没有新消息")
-                            else -> LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(
-                                    start = 12.dp,
-                                    end = 12.dp,
-                                    top = 8.dp,
-                                    bottom = 20.dp + bottomInset,
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                items(pager.items, key = { messageKey(it) }) { item ->
-                                    MessageCard(
-                                        item = item,
-                                        onClick = {
-                                            if (item.linkId != 0L) {
-                                                navigator.push(Screen.Post(item.linkId))
-                                            } else if (item.user.userId.isNotBlank()) {
-                                                navigator.push(Screen.User(item.user.userId, item.user.displayName))
-                                            }
-                                        },
-                                    )
-                                }
-                                item(key = "message_footer") { PagerFooter(pager) }
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    when {
+                        tab.official -> OfficialMessagesContent(navigator = navigator, bottomInset = bottomInset)
+                        !loggedIn -> LoginRequiredView(
+                            message = "登录后才能查看消息通知",
+                            onLogin = { navigator.push(Screen.Login) },
+                        )
+                        pager.isLoading && pager.items.isEmpty() -> LoadingView()
+                        pager.error != null && pager.items.isEmpty() -> ErrorView(
+                            message = pager.error.orEmpty(),
+                            onRetry = { pager.retry(scope) },
+                        )
+                        pager.items.isEmpty() -> EmptyView("暂时没有新消息")
+                        else -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 12.dp,
+                                end = 12.dp,
+                                top = 8.dp,
+                                bottom = 20.dp + bottomInset,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(pager.items, key = { messageKey(it) }) { item ->
+                                MessageCard(
+                                    item = item,
+                                    onClick = {
+                                        if (item.linkId != 0L) {
+                                            navigator.push(Screen.Post(item.linkId))
+                                        } else if (item.user.userId.isNotBlank()) {
+                                            navigator.push(Screen.User(item.user.userId, item.user.displayName))
+                                        }
+                                    },
+                                )
                             }
+                            item(key = "message_footer") { PagerFooter(pager) }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** 官方消息列表：offset + lastval（上一页最后一条 timestamp）分页，匿名可读。 */
+@Composable
+private fun OfficialMessagesContent(navigator: AppNavigator, bottomInset: Dp) {
+    val repo = Graph.repo
+    val scope = rememberCoroutineScope()
+    val toast = rememberToaster()
+    val context = LocalContext.current
+    val pager = remember {
+        PagedList<OfficialMessage>(keyOf = { officialMessageKey(it) }) { key ->
+            val offset = key?.substringBefore('|')?.toIntOrNull() ?: 0
+            val lastval = key?.substringAfter('|', "") ?: ""
+            val page = repo.officialMessages(offset = offset, lastval = lastval, limit = 20)
+            val hasMore = page.hasMore && page.messages.isNotEmpty()
+            val nextLast = page.messages.lastOrNull()?.timestamp?.toString().orEmpty()
+            PageResult(
+                items = page.messages,
+                nextKey = if (hasMore) "${offset + page.messages.size}|$nextLast" else null,
+                hasMore = hasMore,
+            )
+        }
+    }
+    LaunchedEffect(pager) { pager.initialLoad() }
+
+    when {
+        pager.isLoading && pager.items.isEmpty() -> LoadingView()
+        pager.error != null && pager.items.isEmpty() -> ErrorView(
+            message = pager.error.orEmpty(),
+            onRetry = { pager.retry(scope) },
+        )
+        pager.items.isEmpty() -> EmptyView("暂时没有官方消息")
+        else -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 20.dp + bottomInset),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(pager.items, key = { officialMessageKey(it) }) { item ->
+                OfficialMessageCard(
+                    item = item,
+                    onClick = {
+                        val target = parseOfficialTarget(item.protocol)
+                        when {
+                            target?.linkId != null -> navigator.push(Screen.Post(target.linkId))
+                            target?.userId != null -> navigator.push(Screen.User(target.userId))
+                            target?.url != null -> {
+                                val opened = runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.url)))
+                                }.isSuccess
+                                if (!opened) toast("未找到可打开网页的应用")
+                            }
+                            else -> toast("暂不支持在应用内打开这条消息")
+                        }
+                    },
+                )
+            }
+            item(key = "official_footer") { PagerFooter(pager) }
+        }
+    }
+}
+
+@Composable
+private fun OfficialMessageCard(item: OfficialMessage, onClick: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    Card(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (item.senderAvatar.isNotBlank()) {
+                    Avatar(
+                        url = item.senderAvatar,
+                        size = 30.dp,
+                        contentDescription = item.senderName.ifBlank { "官方消息" },
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier.size(30.dp).clip(CircleShape).background(colors.primary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MiuixIcon(MiuixIcons.Symbol.Notifications, null, Modifier.size(16.dp), colors.onPrimary)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = item.senderName.ifBlank { "小黑盒官方" },
+                    style = MiuixTheme.textStyles.subtitle,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                val time = formatTime(item.timestamp)
+                if (time.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = time,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = colors.onBackgroundVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (item.title.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                EmojiText(
+                    text = item.title,
+                    style = MiuixTheme.textStyles.title3,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (item.largeThumb && item.thumb.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                XImage(
+                    url = item.thumb,
+                    modifier = Modifier.fillMaxWidth().height(150.dp),
+                    cornerRadius = 10.dp,
+                    contentDescription = item.title.ifBlank { "官方消息图片" },
+                )
+            }
+            if (item.text.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.Top) {
+                    EmojiText(
+                        text = item.text,
+                        style = MiuixTheme.textStyles.body2,
+                        color = colors.onSurface,
+                        maxLines = if (item.largeThumb) 3 else 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!item.largeThumb && item.thumb.isNotBlank()) {
+                        Spacer(Modifier.width(8.dp))
+                        XImage(
+                            url = item.thumb,
+                            modifier = Modifier.size(64.dp),
+                            cornerRadius = 8.dp,
+                            contentDescription = item.title.ifBlank { "官方消息图片" },
+                        )
+                    }
+                }
+            } else if (!item.largeThumb && item.thumb.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                XImage(
+                    url = item.thumb,
+                    modifier = Modifier.fillMaxWidth().height(150.dp),
+                    cornerRadius = 10.dp,
+                    contentDescription = item.title.ifBlank { "官方消息图片" },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "点击查看详情",
+                style = MiuixTheme.textStyles.footnote2,
+                color = colors.primary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
         }
     }
 }

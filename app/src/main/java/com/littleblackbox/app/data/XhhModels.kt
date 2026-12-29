@@ -21,6 +21,10 @@ data class Topic(
     val picUrl: String = "",
     /** 方形小图标：优先 small_pic_url，缺失时回退 pic_url，避免把横幅纹理当图标显示成空白色块。 */
     val iconUrl: String = "",
+    /** 关联游戏 appid（社区对应某款游戏时接口会返回 app_id / game.app_id），0 表示无关联游戏。 */
+    val gameAppId: Long = 0L,
+    /** 关联游戏平台（pc / console / mobile），用于选择游戏详情接口。 */
+    val gameType: String = "",
 )
 
 /**
@@ -361,4 +365,93 @@ data class SearchWelcome(
     val defaultQuery: String = "",
     val hotWords: List<String> = emptyList(),
     val lists: List<SearchWelcomeList> = emptyList(),
+)
+
+/** 作者卡片信息（/bbs/app/link/author_info 的 result.author_info）。 */
+data class AuthorInfo(
+    val user: UserBrief = UserBrief("", "", ""),
+    val blocking: Boolean = false,
+    val signature: String = "",
+    val followStatus: Int = 0,
+)
+
+/** 云端浏览历史条目：type 取 link（内容）/ game（游戏）/ wiki_article（数据库）。 */
+data class VisitHistoryItem(
+    val type: String = "",
+    val timestamp: Long = 0L,
+    val title: String = "",
+    val image: String = "",
+    val extraTag: String = "",
+    val linkId: Long = 0L,
+    val steamAppId: Long = 0L,
+    val gameType: String = "",
+) {
+    /** 列表项唯一键：同一条目可能被多次浏览，按时间戳区分。 */
+    val rowKey: String get() = "${type}_${linkId}_${steamAppId}_${timestamp}_${title.hashCode()}"
+}
+
+/** 云端浏览历史一页（/bbs/app/profile/history/visit）。 */
+data class VisitHistoryPage(val items: List<VisitHistoryItem> = emptyList(), val hasMore: Boolean = false)
+
+/** 官方消息条目（/bbs/notify/official_msg_v2/list 的 result.messages[]）。 */
+data class OfficialMessage(
+    val timestamp: Long = 0L,
+    val title: String = "",
+    val text: String = "",
+    val thumb: String = "",
+    /** thumb_size == 2：大图模式（图片在上、文字在下）。 */
+    val largeThumb: Boolean = false,
+    val senderName: String = "",
+    val senderAvatar: String = "",
+    val protocol: String = "",
+)
+
+/** 官方消息一页：entryName 为分组名（如「官方消息」），hasMore 依据本页条数判断。 */
+data class OfficialMessagePage(
+    val entryName: String = "",
+    val messages: List<OfficialMessage> = emptyList(),
+    val hasMore: Boolean = false,
+)
+
+/** 官方消息 protocol（heybox://{...}）中可解析出的跳转目标。 */
+data class OfficialTarget(val linkId: Long? = null, val userId: String? = null, val url: String? = null)
+
+/** 游戏详情页媒体项（截图或视频封面）。 */
+data class GameMedia(val url: String, val thumbnail: String = "", val isVideo: Boolean = false)
+
+/** 游戏条目摘要（相关推荐 / 列表复用）。 */
+data class GameBrief(
+    val appId: Long,
+    val name: String,
+    val image: String = "",
+    val gameType: String = "pc",
+)
+
+/** 游戏详情（/game/get_game_detail/ 及 mobile / console 变体）。 */
+data class GameDetail(
+    val appId: Long,
+    val steamAppId: Long = appId,
+    val name: String,
+    val nameEn: String = "",
+    val icon: String = "",
+    val cover: String = "",
+    val score: String = "",
+    val scoreDesc: String = "",
+    val scoreCount: Int = 0,
+    val followNum: Int = 0,
+    val followNumStr: String = "",
+    val followed: Boolean = false,
+    val isFree: Boolean = false,
+    val purchaseUrl: String = "",
+    val gameType: String = "pc",
+    val description: String = "",
+    val media: List<GameMedia> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val releaseDate: String = "",
+    val developer: String = "",
+    val publisher: String = "",
+    val awards: List<String> = emptyList(),
+    val topicId: Long = 0L,
+    val topicName: String = "",
+    val moreLike: List<GameBrief> = emptyList(),
 )

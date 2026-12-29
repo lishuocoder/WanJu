@@ -69,6 +69,7 @@ import com.littleblackbox.app.data.readImagePayload
 import com.littleblackbox.app.ui.AppNavigator
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.ActionTextButton
+import com.littleblackbox.app.ui.components.AtMentionPanel
 import com.littleblackbox.app.ui.components.EmojiPickerPanel
 import com.littleblackbox.app.ui.components.ErrorView
 import com.littleblackbox.app.ui.components.LoadingView
@@ -726,6 +727,10 @@ fun PublishPage(navigator: AppNavigator, editLinkId: Long? = null, asDraft: Bool
                                         label = "分享你的见闻、经验或想法…",
                                         useLabelAsPlaceholder = true,
                                         lineLimits = multiLineInput(6, 14),
+                                    )
+                                    AtMentionPanel(
+                                        draftState = contentState,
+                                        modifier = Modifier.clip(RoundedCornerShape(12.dp)),
                                     )
                                     if (showEmojiPanel) {
                                         EmojiPickerPanel(

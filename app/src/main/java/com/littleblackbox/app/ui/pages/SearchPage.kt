@@ -372,6 +372,7 @@ fun SearchPage(navigator: AppNavigator) {
                         selectedGroup = selectedGroup,
                         onSelectGroup = { selectedGroup = it },
                         onPick = { word -> startSearch(word) },
+                        onOpenGame = { item -> navigator.push(Screen.Game(item.reportId, item.text, "pc")) },
                         onClearHistory = { history.clear() },
                         onRefreshFound = { foundAttempt += 1 },
                         onRetryWelcome = { welcomeAttempt += 1 },
@@ -687,6 +688,7 @@ private fun DiscoverSection(
     selectedGroup: Int,
     onSelectGroup: (Int) -> Unit,
     onPick: (String) -> Unit,
+    onOpenGame: (SearchFoundItem) -> Unit,
     onClearHistory: () -> Unit,
     onRefreshFound: () -> Unit,
     onRetryWelcome: () -> Unit,
@@ -846,7 +848,12 @@ private fun DiscoverSection(
                         )
                     } else {
                         items.forEachIndexed { i, item ->
-                            RankRow(rank = i + 1, item = item, onClick = { onPick(item.text) })
+                            val isGame = item.reportType == "game" && item.reportId > 0L
+                            RankRow(
+                                rank = i + 1,
+                                item = item,
+                                onClick = { if (isGame) onOpenGame(item) else onPick(item.text) },
+                            )
                         }
                     }
                 } else if (current.hotWords.isNotEmpty()) {

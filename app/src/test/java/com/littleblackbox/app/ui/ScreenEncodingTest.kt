@@ -15,6 +15,8 @@ class ScreenEncodingTest {
         Screen.Topic(7L, ""),
         Screen.User("19162052", "盒友"),
         Screen.User("u:1", ""),
+        Screen.Game(730L, "反恐精英：全球攻势", "pc"),
+        Screen.Game(2507950L, "", "console"),
         Screen.AllCategories,
         Screen.Following,
         Screen.Followers,

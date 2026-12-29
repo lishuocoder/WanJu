@@ -41,10 +41,12 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.littleblackbox.app.data.XhhEmoji
 import com.littleblackbox.app.data.XhhEmojiGroup
+import com.littleblackbox.app.ui.components.AtMentionPanel
 import com.littleblackbox.app.ui.components.EmojiPickerPanel
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.PrimaryButton
 import com.littleblackbox.app.ui.components.formatCount
+import com.littleblackbox.app.ui.components.insertAtCursor
 import com.littleblackbox.app.ui.components.maxLinesInput
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -261,6 +263,15 @@ internal fun PostBottomBar(
                                 if (showEmoji) keyboard?.hide()
                             },
                         )
+                        ComposerToolButton(
+                            symbol = null,
+                            label = "@",
+                            enabled = !sending && !cySending,
+                            onClick = {
+                                showEmoji = false
+                                draftState.insertAtCursor("@")
+                            },
+                        )
                         if (onAddImage != null) {
                             ComposerToolButton(
                                 symbol = MiuixIcons.Symbol.Photos,
@@ -285,6 +296,7 @@ internal fun PostBottomBar(
                         }
                     }
                 }
+                AtMentionPanel(draftState = draftState)
                 if (showEmoji) {
                     EmojiPickerPanel(
                         groups = emojiGroups,

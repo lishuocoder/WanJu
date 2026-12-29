@@ -39,6 +39,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.LikeSelected
 import top.yukonga.miuix.kmp.icon.symbol.Reply
+import top.yukonga.miuix.kmp.icon.symbol.Report
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 楼层子评论的展开状态：已加载的额外回复 + 分页游标 + 加载/错误态。 */
@@ -128,10 +129,11 @@ internal fun FloorView(
     supported: (Comment) -> Boolean,
     onLike: (Comment) -> Unit,
     onReply: (floorRoot: Comment, target: Comment) -> Unit,
-    onUserClick: (UserBrief) -> Unit,
+    onUserClick: (Comment) -> Unit,
     onOpenImages: (List<String>, Int) -> Unit,
     onExpandSub: (Comment, Boolean) -> Unit,
     onDelete: (Comment) -> Unit,
+    onReport: (Comment) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
     val root = floor.root
@@ -148,11 +150,12 @@ internal fun FloorView(
             supported = supported(root),
             onLike = { onLike(root) },
             onReply = { onReply(root, root) },
-            onUserClick = { onUserClick(root.user) },
+            onUserClick = { onUserClick(root) },
             showOwnerBadge = root.isLinkOwner,
             canDelete = canDelete(root),
             onDelete = { onDelete(root) },
             onOpenImages = onOpenImages,
+            onReport = { onReport(root) },
         )
         if (showBox) {
             Spacer(Modifier.height(8.dp))
@@ -172,12 +175,13 @@ internal fun FloorView(
                         supported = supported(reply),
                         onLike = { onLike(reply) },
                         onReply = { onReply(root, reply) },
-                        onUserClick = { onUserClick(reply.user) },
+                        onUserClick = { onUserClick(reply) },
                         showOwnerBadge = reply.isLinkOwner,
                         compact = true,
                         canDelete = canDelete(reply),
                         onDelete = { onDelete(reply) },
                         onOpenImages = onOpenImages,
+                        onReport = { onReport(reply) },
                     )
                 }
                 when {
@@ -230,6 +234,7 @@ private fun CommentRow(
     canDelete: Boolean = false,
     onDelete: (() -> Unit)? = null,
     onOpenImages: (List<String>, Int) -> Unit = { _, _ -> },
+    onReport: (() -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     Row(Modifier.fillMaxWidth()) {
@@ -318,6 +323,17 @@ private fun CommentRow(
                         .padding(horizontal = 6.dp, vertical = 3.dp),
                 ) {
                     MiuixIcon(MiuixIcons.Symbol.Reply, "回复", Modifier.size(16.dp), colors.onSurfaceVariantActions)
+                }
+                if (onReport != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onReport)
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                    ) {
+                        MiuixIcon(MiuixIcons.Symbol.Report, "举报", Modifier.size(15.dp), colors.onSurfaceVariantActions)
+                    }
                 }
                 if (canDelete && onDelete != null) {
                     Spacer(Modifier.width(6.dp))
