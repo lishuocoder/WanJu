@@ -19,8 +19,8 @@
 | 首页 | 热榜 | 搜索 |
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/home.png" width="240" alt="首页" /> | <img src="docs/screenshots/hot.png" width="240" alt="热榜" /> | <img src="docs/screenshots/search.png" width="240" alt="搜索" /> |
-| **帖子详情** | **折叠屏 · 平行窗口** | **设置（默认悬浮导航栏）** |
-| <img src="docs/screenshots/detail.png" width="240" alt="帖子详情" /> | <img src="docs/screenshots/foldable.png" width="240" alt="折叠屏平行窗口" /> | <img src="docs/screenshots/settings.png" width="240" alt="设置" /> |
+| **帖子详情** | **评论** | **折叠屏 · 平行窗口** |
+| <img src="docs/screenshots/detail.png" width="240" alt="帖子详情" /> | <img src="docs/screenshots/comments.png" width="240" alt="评论" /> | <img src="docs/screenshots/foldable.png" width="240" alt="折叠屏平行窗口" /> |
 
 ## 功能
 

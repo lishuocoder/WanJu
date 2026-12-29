@@ -5,7 +5,7 @@
 ### 新增功能
 
 - **检查更新**：「我的」页新增「GitHub 仓库」（点击用系统浏览器打开 <https://github.com/lishuocoder/WanJu>）与「检查更新」入口，登录前后均显示；请求 GitHub `releases/latest` 并与当前 `versionName` 做语义化版本比较（跳过 draft / prerelease），有更新时弹窗显示版本号与更新说明，点击「前往下载」跳转 <https://github.com/lishuocoder/WanJu/releases>；已是最新 / 暂无正式 Release / 网络失败均有 toast 提示
-- **界面预览**：README 新增「界面预览」章节，放入真机系统截图（首页、热榜、搜索、帖子详情、折叠屏平行窗口、设置），图片存放于 `docs/screenshots/`
+- **界面预览**：README 新增「界面预览」章节，放入真机系统截图（首页、热榜、搜索、帖子详情、评论、折叠屏平行窗口），图片存放于 `docs/screenshots/`
 
 ### 调整
 
