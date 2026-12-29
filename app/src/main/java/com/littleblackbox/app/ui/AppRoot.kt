@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +28,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -61,8 +65,11 @@ import com.littleblackbox.app.data.Graph
 import com.littleblackbox.app.data.LinkItem
 import com.littleblackbox.app.data.UiSettings
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalStatusBarScrimController
 import com.littleblackbox.app.ui.components.MiuixIcon
+import com.littleblackbox.app.ui.components.StatusBarScrimController
 import com.littleblackbox.app.ui.pages.AllCategoriesPage
+import com.littleblackbox.app.ui.pages.DraftsPage
 import com.littleblackbox.app.ui.pages.FavFolderLinksPage
 import com.littleblackbox.app.ui.pages.FavFoldersPage
 import com.littleblackbox.app.ui.pages.FollowingPage
@@ -169,8 +176,20 @@ fun AppRoot() {
     }
 
     val parallel = rememberParallelWindowEnabled()
+    // 状态栏磨砂遮罩的显隐控制器：全屏视频、评论编辑遮罩等需要自己接管状态栏区域时临时隐藏遮罩
+    val scrimController = remember { StatusBarScrimController() }
 
     AppTheme(themeMode = session.themeMode) {
+        // 状态栏磨砂遮罩：内容层整体作为 Haze 背景源，滚动时从透明状态栏下方穿过的内容被背景模糊 + 主题色着色，
+        // 保证系统状态栏图标始终清晰可读；未滚动时下方是与页面一致的纯色底，模糊 + 同色着色后与页面无缝衔接
+        val statusBarHazeState = rememberHazeState()
+        val statusBarHazeInput = remember(statusBarHazeState) { HazeInput.Sources(statusBarHazeState) }
+        val statusBarBlurStyle = rememberStatusBarScrimStyle(MiuixTheme.colorScheme.surface)
+        val statusBarTop = WindowInsets.systemBars
+            .union(WindowInsets.displayCutout)
+            .asPaddingValues()
+            .calculateTopPadding()
+        CompositionLocalProvider(LocalStatusBarScrimController provides scrimController) {
         // 根 Scaffold：不放置任何栏，只作为全局弹窗宿主（MiuixPopupHost）。
         // miuix 的 OverlayDialog 默认 renderInRootScaffold = true，会注册到最外层 Scaffold 的弹窗宿主；
         // 有这一层后，各页面（包括写在页面自身 Scaffold 之外的退出登录、免责声明、文章页菜单等弹窗）
@@ -189,6 +208,9 @@ fun AppRoot() {
             ) {
             // 左栏宽度：平行窗口下约占 40%，限制在 320~420dp；单栏时占满整个窗口
             val leftWidth = if (parallel) (maxWidth * 0.4f).coerceIn(320.dp, 420.dp) else maxWidth
+            // 内容层（主 Tab + 二级页覆盖层）整体作为状态栏磨砂遮罩的背景源；
+            // 遮罩是它的兄弟节点、画在其上，避免效果节点处在背景源内部引起递归采样
+            Box(Modifier.fillMaxSize().hazeSource(statusBarHazeState)) {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(leftWidth).fillMaxHeight()) {
                     MainTabs(
@@ -231,6 +253,19 @@ fun AppRoot() {
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            }
+
+            // 状态栏磨砂遮罩：只铺满状态栏高度，不拦截触摸（普通 Box 不处理指针事件）
+            if (statusBarTop > 0.dp && scrimController.visible) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(statusBarTop)
+                        .hazeBlur(input = statusBarHazeInput, style = statusBarBlurStyle)
+                        .clearAndSetSemantics { },
+                )
+            }
 
             if (ui.showFpsMonitor) {
                 FpsMonitor(
@@ -241,6 +276,7 @@ fun AppRoot() {
                 )
             }
             }
+        }
         }
     }
 }
@@ -365,11 +401,12 @@ private fun DetailSlot(entry: DetailSlotEntry, navigator: AppNavigator) {
             Screen.Following -> FollowingPage(navigator)
             Screen.FavFolders -> FavFoldersPage(navigator)
             is Screen.FavFolderLinks -> FavFolderLinksPage(screen.folderId, screen.name, navigator)
-            is Screen.Publish -> PublishPage(navigator, editLinkId = screen.editLinkId)
+            is Screen.Publish -> PublishPage(navigator, editLinkId = screen.editLinkId, asDraft = screen.asDraft)
             Screen.Login -> LoginPage(navigator)
             Screen.Settings -> SettingsPage(navigator)
             Screen.Messages -> MessagesPage(navigator)
             Screen.History -> HistoryPage(navigator)
+            Screen.Drafts -> DraftsPage(navigator)
         }
     }
 }
@@ -599,6 +636,33 @@ private fun rememberNavBarBlurStyle(containerColor: Color): HazeBlurStyle {
             fallbackColorEffect(
                 HazeColorEffect.tint(
                     containerColor.copy(alpha = if (dark) 0.94f else 0.90f),
+                ),
+            )
+        }
+    }
+}
+
+/**
+ * 顶部状态栏磨砂遮罩样式：比底部导航栏更轻的着色，让从状态栏下方穿过的内容仍能透出模糊的色块 / 轮廓，
+ * 同时用主题色把整体压向页面底色、保证系统状态栏图标（随主题明暗切换）始终清晰可读。
+ */
+@Composable
+private fun rememberStatusBarScrimStyle(containerColor: Color): HazeBlurStyle {
+    val dark = containerColor.luminance() < 0.5f
+    return remember(containerColor, dark) {
+        HazeBlurStyle {
+            blurRadius(20.dp)
+            backgroundColor(containerColor)
+            colorEffects(
+                listOf(
+                    HazeColorEffect.tint(
+                        containerColor.copy(alpha = if (dark) 0.70f else 0.52f),
+                    ),
+                ),
+            )
+            fallbackColorEffect(
+                HazeColorEffect.tint(
+                    containerColor.copy(alpha = if (dark) 0.92f else 0.86f),
                 ),
             )
         }

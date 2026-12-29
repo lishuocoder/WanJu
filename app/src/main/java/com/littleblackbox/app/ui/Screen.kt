@@ -18,14 +18,19 @@ sealed interface Screen {
     data object Following : Screen
     data object FavFolders : Screen
     data class FavFolderLinks(val folderId: String, val name: String) : Screen
-    /** 发布帖子；editLinkId 非空时为编辑已有帖子。 */
-    data class Publish(val editLinkId: Long? = null) : Screen
+    /**
+     * 发布帖子；editLinkId 非空时为编辑已有帖子。
+     * asDraft 为 true 表示正在编辑草稿箱里的草稿（主按钮仍显示「发布」，保存草稿后返回草稿箱）。
+     */
+    data class Publish(val editLinkId: Long? = null, val asDraft: Boolean = false) : Screen
     data object Login : Screen
     data object Settings : Screen
     /** 消息通知中心（回复 / 赞与收藏 / 关注 / @我的）。 */
     data object Messages : Screen
     /** 本机浏览历史（最近 30 条）。 */
     data object History : Screen
+    /** 服务端草稿箱（图文帖草稿，可继续编辑、发布或删除）。 */
+    data object Drafts : Screen
 }
 
 /**
@@ -128,11 +133,12 @@ internal fun Screen.encodeToString(): String = when (this) {
     Screen.Following -> "following"
     Screen.FavFolders -> "fav_folders"
     is Screen.FavFolderLinks -> "fav_folder_links${FIELD_SEP}$folderId${FIELD_SEP}$name"
-    is Screen.Publish -> "publish${FIELD_SEP}${editLinkId ?: ""}"
+    is Screen.Publish -> "publish${FIELD_SEP}${editLinkId ?: ""}" + if (asDraft) "${FIELD_SEP}1" else ""
     Screen.Login -> "login"
     Screen.Settings -> "settings"
     Screen.Messages -> "messages"
     Screen.History -> "history"
+    Screen.Drafts -> "drafts"
 }
 
 /** [encodeToString] 的逆操作；无法识别时返回 null（恢复时直接跳过，不让旧数据导致崩溃）。 */
@@ -150,11 +156,15 @@ internal fun decodeScreen(raw: String): Screen? {
         "fav_folder_links" -> parts.getOrNull(1)?.let {
             Screen.FavFolderLinks(it, parts.getOrElse(2) { "" })
         }
-        "publish" -> Screen.Publish(parts.getOrNull(1)?.toLongOrNull())
+        "publish" -> Screen.Publish(
+            editLinkId = parts.getOrNull(1)?.toLongOrNull(),
+            asDraft = parts.getOrNull(2) == "1",
+        )
         "login" -> Screen.Login
         "settings" -> Screen.Settings
         "messages" -> Screen.Messages
         "history" -> Screen.History
+        "drafts" -> Screen.Drafts
         else -> null
     }
 }

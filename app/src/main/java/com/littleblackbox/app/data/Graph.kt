@@ -27,6 +27,14 @@ object Graph {
         favVersion++
     }
 
+    /** 草稿变更版本号：保存 / 发布草稿后递增，草稿箱列表据此重新加载。 */
+    var draftsVersion by mutableIntStateOf(0)
+        private set
+
+    fun notifyDraftsChanged() {
+        draftsVersion++
+    }
+
     fun init(context: Context) {
         if (::session.isInitialized) return
         val store = SessionStore(context)

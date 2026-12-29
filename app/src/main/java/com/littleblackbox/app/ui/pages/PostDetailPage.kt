@@ -4,6 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,10 +41,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,9 +77,14 @@ import androidx.core.content.FileProvider
 import com.littleblackbox.app.data.BrowseHistoryItem
 import com.littleblackbox.app.data.Comment
 import com.littleblackbox.app.data.CommentFloor
+import com.littleblackbox.app.data.EmojiCatalog
 import com.littleblackbox.app.data.FavFolder
 import com.littleblackbox.app.data.Graph
 import com.littleblackbox.app.data.LinkItem
+import com.littleblackbox.app.data.XhhEmoji
+import com.littleblackbox.app.data.XhhEmojiGroup
+import com.littleblackbox.app.data.emojiInsertToken
+import com.littleblackbox.app.data.readImagePayload
 import com.littleblackbox.app.data.PostBlock
 import com.littleblackbox.app.data.PostDetail
 import com.littleblackbox.app.data.Topic
@@ -95,6 +106,7 @@ import com.littleblackbox.app.ui.components.ImageGrid
 import com.littleblackbox.app.ui.components.ImageViewer
 import com.littleblackbox.app.ui.components.LevelBadge
 import com.littleblackbox.app.ui.components.LoadingView
+import com.littleblackbox.app.ui.components.LocalStatusBarScrimController
 import com.littleblackbox.app.ui.components.LoginRequiredView
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.SingleLineInput
@@ -105,9 +117,11 @@ import com.littleblackbox.app.ui.components.XImage
 import com.littleblackbox.app.ui.components.collapsibleHeader
 import com.littleblackbox.app.ui.components.formatCount
 import com.littleblackbox.app.ui.components.formatTime
+import com.littleblackbox.app.ui.components.insertAtCursor
 import com.littleblackbox.app.ui.components.maxLengthInput
 import com.littleblackbox.app.ui.components.maxLinesInput
 import com.littleblackbox.app.ui.components.needsLogin
+import com.littleblackbox.app.ui.components.nonTopWindowInsets
 import com.littleblackbox.app.ui.components.rememberHideHeaderConnection
 import com.littleblackbox.app.ui.components.rememberHideHeaderState
 import com.littleblackbox.app.ui.components.rememberToaster
@@ -198,6 +212,41 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
     var submitting by remember(linkId) { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
 
+    // 评论带图 / 表情 / 插眼状态
+    val pendingCommentImages = remember(linkId) { mutableStateListOf<PickedImage>() }
+    var readingCommentImages by remember(linkId) { mutableStateOf(false) }
+    var sendingCy by remember(linkId) { mutableStateOf(false) }
+    var commentEmojiGroups by remember { mutableStateOf(EmojiCatalog.cachedGroups()) }
+    var commentEmojiLoading by remember { mutableStateOf(false) }
+
+    // 评论图片：系统照片选择器多选（最多 9 张），读取字节与宽高后暂存，发送时随评论一起上传
+    val commentImagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(9),
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            readingCommentImages = true
+            try {
+                val remain = (9 - pendingCommentImages.size).coerceAtLeast(0)
+                if (remain == 0) {
+                    toast("最多添加 9 张图片")
+                    return@launch
+                }
+                if (uris.size > remain) toast("最多添加 9 张图片，已保留前 $remain 张")
+                uris.take(remain).forEach { uri ->
+                    val payload = readImagePayload(context, uri)
+                    if (payload != null) {
+                        pendingCommentImages.add(PickedImage(uri, payload))
+                    } else {
+                        toast("有图片读取失败，已跳过")
+                    }
+                }
+            } finally {
+                readingCommentImages = false
+            }
+        }
+    }
+
     // 视频 / 分享 / 收藏夹 / 删除 弹层状态
     var videoUrl by remember(linkId) { mutableStateOf<String?>(null) }
     var showShareDialog by remember(linkId) { mutableStateOf(false) }
@@ -267,6 +316,7 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
             draftOwnerLinkId = linkId
             draftState.clearText()
             newFolderNameState.clearText()
+            pendingCommentImages.clear()
         }
     }
 
@@ -275,6 +325,15 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
             runCatching {
                 withFrameNanos { }
                 focusRequester.requestFocus()
+            }
+            // 首次打开评论编辑区时加载表情分组（失败由 EmojiCatalog 做 60 秒退避，面板显示暂无表情）
+            if (commentEmojiGroups.isEmpty() && !commentEmojiLoading) {
+                commentEmojiLoading = true
+                try {
+                    commentEmojiGroups = EmojiCatalog.groups(repo)
+                } finally {
+                    commentEmojiLoading = false
+                }
             }
         }
     }
@@ -491,27 +550,56 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
         showComposer = true
     }
 
-    fun submitComment() {
+    fun openCommentImagePicker() {
+        if (readingCommentImages) return
+        if (pendingCommentImages.size >= 9) {
+            toast("最多添加 9 张图片")
+            return
+        }
+        runCatching {
+            commentImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }.onFailure {
+            toast("无法打开图片选择器，请检查系统版本")
+        }
+    }
+
+    /**
+     * 发表评论 / 回复 / 插眼：
+     * - 文本与图片至少一项，或纯图片也可发送；发送前逐张上传待发图片为图床 URL，多张用 ";" 连接提交；
+     * - cy=true 为插眼（is_cy=1 的顶级评论，不挂回复关系），文本为空时默认发 "CY"。
+     */
+    fun submitComment(cy: Boolean = false) {
+        if (submitting || sendingCy) return
         val text = draftState.text.toString().trim()
-        if (text.isEmpty()) {
+        if (!cy && text.isEmpty() && pendingCommentImages.isEmpty()) {
             toast("先写点内容吧")
             return
         }
-        if (submitting) return
+        val cyText = if (cy) text.ifEmpty { "CY" } else text
         scope.launch {
-            submitting = true
+            if (cy) sendingCy = true else submitting = true
             try {
-                val target = replyTarget
-                repo.createComment(
-                    linkId = linkId,
-                    text = text,
-                    replyId = target?.replyId ?: -1L,
-                    rootId = target?.rootId ?: -1L,
-                )
+                val uploaded = ArrayList<String>(pendingCommentImages.size)
+                pendingCommentImages.forEach { image ->
+                    uploaded += repo.uploadImage(image.payload).url
+                }
+                if (cy) {
+                    repo.createComment(linkId = linkId, text = cyText, isCy = 1, imgs = uploaded)
+                } else {
+                    val target = replyTarget
+                    repo.createComment(
+                        linkId = linkId,
+                        text = text,
+                        replyId = target?.replyId ?: -1L,
+                        rootId = target?.rootId ?: -1L,
+                        imgs = uploaded,
+                    )
+                }
                 draftState.clearText()
+                pendingCommentImages.clear()
                 replyTarget = null
                 showComposer = false
-                toast("发表成功")
+                toast(if (cy) "插眼成功" else "发表成功")
                 // 重新拉取详情与第一页楼层，展示服务端最新数据
                 attempt += 1
             } catch (e: CancellationException) {
@@ -524,7 +612,7 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                     toast(e.userMessage())
                 }
             } finally {
-                submitting = false
+                if (cy) sendingCy = false else submitting = false
             }
         }
     }
@@ -681,6 +769,12 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
     // 顶栏随正文向下滚动隐藏、反向滚动恢复
     val hideState = rememberHideHeaderState()
     val hideConnection = rememberHideHeaderConnection(hideState)
+    // 评论编辑态会在全屏盖一层浅色遮罩：遮罩显示期间临时隐藏根布局顶部的状态栏磨砂遮罩，让遮罩覆盖整个屏幕
+    val scrimController = LocalStatusBarScrimController.current
+    DisposableEffect(showComposer) {
+        if (showComposer) scrimController.suppress()
+        onDispose { if (showComposer) scrimController.release() }
+    }
 
     Box(Modifier.fillMaxSize()) {
     Scaffold(
@@ -738,6 +832,8 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                     onCancelComposer = {
                         showComposer = false
                         replyTarget = null
+                        pendingCommentImages.clear()
+                        focusManager.clearFocus()
                     },
                     draftState = draftState,
                     replyTargetName = replyTarget?.name,
@@ -751,9 +847,21 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                     favourCount = favourCount ?: link.favourCount,
                     onFavour = { toggleFavour() },
                     focusRequester = focusRequester,
+                    emojiGroups = commentEmojiGroups,
+                    emojiLoading = commentEmojiLoading,
+                    onPickEmoji = { group: XhhEmojiGroup, emoji: XhhEmoji ->
+                        draftState.insertAtCursor(emojiInsertToken(group, emoji))
+                    },
+                    pendingImages = pendingCommentImages.map { it.uri },
+                    pickingImage = readingCommentImages,
+                    onAddImage = { if (requireLogin()) openCommentImagePicker() },
+                    onRemoveImage = { index -> if (index in pendingCommentImages.indices) pendingCommentImages.removeAt(index) },
+                    onSendCy = { if (requireLogin()) submitComment(cy = true) },
+                    cySending = sendingCy,
                 )
             }
         },
+        contentWindowInsets = nonTopWindowInsets(),
         containerColor = MiuixTheme.colorScheme.surface,
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner)) {
@@ -980,6 +1088,7 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                             onClick = {
                                 showComposer = false
                                 replyTarget = null
+                                pendingCommentImages.clear()
                                 focusManager.clearFocus()
                             },
                         ),

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.littleblackbox.app.BuildConfig
 import com.littleblackbox.app.data.Graph
 import com.littleblackbox.app.ui.AppNavigator
 import com.littleblackbox.app.ui.Screen
@@ -398,7 +399,7 @@ fun SettingsPage(navigator: AppNavigator) {
                         Column {
                             ArrowPreference(
                                 title = "版本",
-                                summary = "1.0.0 · 玩聚，基于 miuix 的第三方小黑盒社区客户端",
+                                summary = "${BuildConfig.VERSION_NAME} · 玩聚，基于 miuix 的第三方小黑盒社区客户端",
                             )
                             ItemDivider()
                             ArrowPreference(

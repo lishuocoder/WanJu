@@ -439,7 +439,10 @@ internal fun parseFavLinks(result: JsonObject): FavLinksPage {
     return FavLinksPage(links, noMore)
 }
 
-/** 发帖页社区候选：兼容 search_result / topic_list / list 容器与嵌套 topic 对象。 */
+/**
+ * 发帖页社区候选：兼容 search_result / topic_list / list 容器与嵌套 topic 对象。
+ * topic_selection/search 的 search_result 是社区与话题标签（hashtag）混排，仅保留 search_type 缺省或为 topic 的条目。
+ */
 internal fun parseEditorTopics(result: JsonObject): List<Topic> {
     val arr = result.arr("search_result")
         ?: result.arr("topic_list")
@@ -447,10 +450,38 @@ internal fun parseEditorTopics(result: JsonObject): List<Topic> {
         ?: result.arr("topics")
         ?: return emptyList()
     return arr.objects().mapNotNull { item ->
+        val searchType = item.str("search_type")
+        if (searchType.isNotBlank() && searchType != "topic") return@mapNotNull null
         val inner = item.obj("topic") ?: item.obj("topic_info") ?: item
         val topic = parseTopic(inner)
         if (topic.topicId == 0L || topic.name.isBlank()) null else topic
     }.distinctBy { it.topicId }
+}
+
+/**
+ * 发帖页话题标签（hashtag）候选：search_result 中 search_type=hashtag 的条目
+ * （name、id、description 如「55.0万讨论 23.9万人参与」、is_act_hashtag=1 活动话题 + sub_title=活动）
+ * 或 topic_selection/index 的 hashtag_list；名称去首尾空白与多余的 # 前缀，按名称去重。
+ */
+internal fun parseEditorHashtags(result: JsonObject): List<EditorHashtag> {
+    val searchResult = result.arr("search_result")
+    val list = result.arr("hashtag_list") ?: result.arr("hashtags") ?: result.arr("list")
+    val items = if (searchResult != null) {
+        searchResult.objects().filter { it.str("search_type") == "hashtag" }
+    } else {
+        list?.objects().orEmpty()
+    }
+    return items.mapNotNull { item ->
+        val name = item.str("name").trim().trimStart('#').trim()
+        if (name.isBlank()) return@mapNotNull null
+        EditorHashtag(
+            name = name,
+            id = item.long("id").takeIf { it != 0L } ?: item.long("hashtag_id"),
+            description = item.str("description").trim(),
+            isActivity = item.bool("is_act_hashtag"),
+            subTitle = item.str("sub_title").trim(),
+        )
+    }.distinctBy { it.name }
 }
 
 private val IMAGE_BLOCK_TYPES = setOf("img", "image", "live", "live_photo")
@@ -818,13 +849,113 @@ internal fun parseEditInfo(result: JsonObject): EditInfo {
         .map { parseTopic(it) }
         .filter { it.topicId != 0L && it.name.isNotBlank() }
         .distinctBy { it.topicId }
+    // 话题标签：对象列表（含 name）或字符串数组
+    val hashtags = ArrayList<String>()
+    link.arr("hashtags")?.forEach { el ->
+        val raw = when (el) {
+            is JsonObject -> el.str("name")
+            is JsonPrimitive -> el.content
+            else -> ""
+        }
+        val name = raw.trim().trimStart('#').trim()
+        if (name.isNotBlank() && name !in hashtags) hashtags.add(name)
+    }
+    // 编辑回填：原创/转载信息实测在 original_info.original，也兼容平铺的 original
+    val originalInfo = link.obj("original_info")
+    val original = (if (originalInfo != null) originalInfo.int("original", 1) else link.int("original", 1))
+        .takeIf { it == 0 || it == 1 } ?: 1
+    val planKey = link.arr("plan_tags")?.objects().orEmpty().firstOrNull()?.str("key").orEmpty()
+        .ifBlank { link.str("post_plan") }
     return EditInfo(
         title = stripHtml(link.str("title")).trim(),
         content = body?.paragraphs?.joinToString("\n\n").orEmpty(),
         images = images.distinctBy { it.url },
         topics = topics,
         linkTag = link.int("link_tag").takeIf { it != 0 } ?: 27,
+        hashtags = hashtags,
+        original = original,
+        declaration = link.int("declaration", 0).coerceIn(0, 2),
+        source = link.str("source").trim(),
+        transInSite = link.bool("trans_in_site"),
+        intrasiteSourceLinkId = link.str("intrasite_source_link_id").ifBlank {
+            originalInfo?.str("intrasite_source_link_id").orEmpty()
+        }.trim(),
+        extraDeclaration = link.str("extra_declaration").trim().toIntOrNull(),
+        viewLimit = link.int("view_limit", 1).takeIf { it in 1..3 } ?: 1,
+        postType = link.int("post_type", 1).takeIf { it == 1 || it == 2 || it == 4 } ?: 1,
+        planKey = planKey,
+        scheduleTs = link.long("schedule_ts").coerceAtLeast(0L),
     )
+}
+
+/**
+ * 发帖发布设置能力（/bbs/app/api/topic/index?is_post=1 登录态返回）：
+ * extra_declaration_choice（[{key:int, name:label}]）、post_pic_link_plan（图文创作计划 [{key, name}]）、
+ * post_plan_apply（是否有资格参与）、allow_schedule（==1 才支持定时发布）。
+ * 字段可能缺失或为 null，一律宽容缺省。
+ */
+internal fun parsePublishOptions(result: JsonObject): PublishOptions {
+    val extraDeclarations = result.arr("extra_declaration_choice")?.objects().orEmpty().mapNotNull { o ->
+        val key = o.str("key").trim().toIntOrNull() ?: return@mapNotNull null
+        val name = o.str("name").trim()
+        if (name.isBlank()) null else ExtraDeclarationOption(key, name)
+    }.distinctBy { it.key }
+    val plansArr = result.arr("post_pic_link_plan")
+        ?: result.arr("post_article_plan")
+        ?: result.arr("plan_list")
+        ?: result.arr("plans")
+    val plans = plansArr.orEmpty().mapNotNull { el ->
+        when (el) {
+            is JsonObject -> {
+                val key = el.str("key").ifBlank { el.str("plan_key") }.ifBlank { el.str("id") }.trim()
+                val name = el.str("name").ifBlank { el.str("title") }.trim()
+                if (key.isBlank() || name.isBlank()) null else CreationPlanOption(key, name)
+            }
+            is JsonPrimitive -> {
+                val key = el.content.trim()
+                if (key.isBlank()) null else CreationPlanOption(key, key)
+            }
+            else -> null
+        }
+    }.distinctBy { it.key }
+    return PublishOptions(
+        extraDeclarations = extraDeclarations,
+        plans = plans,
+        planApply = result.bool("post_plan_apply"),
+        allowSchedule = result.bool("allow_schedule"),
+    )
+}
+
+/**
+ * 草稿箱列表（/bbs/app/link/drafts 的 result）：
+ * 条目字段 linkid/link_id、has_video、link_tag、title、description、thumbs/imgs、modify_at/create_at（秒）；
+ * 分页有 total_page（offset 为页序号，从 0 起）时按 offset+1 >= total_page 判定无更多，否则兼容 has_more / no_more。
+ */
+internal fun parseDrafts(result: JsonObject, offset: Int = 0, limit: Int = 40): DraftsPage {
+    val arr = result.arr("links") ?: result.arr("list") ?: result.arr("drafts")
+    val drafts = arr?.objects().orEmpty().mapNotNull { o ->
+        val linkId = o.long("linkid").takeIf { it != 0L } ?: o.long("link_id")
+        if (linkId == 0L) return@mapNotNull null
+        val linkTag = o.int("link_tag")
+        DraftItem(
+            linkId = linkId,
+            title = stripHtml(o.str("title")).trim(),
+            description = stripHtml(o.str("description")).trim(),
+            thumbs = parseImageList(o["thumbs"]).ifEmpty { parseImageList(o["imgs"]) },
+            linkTag = linkTag,
+            hasVideo = o.bool("has_video") || linkTag == 1,
+            modifyAt = o.long("modify_at").takeIf { it != 0L } ?: o.long("create_at"),
+        )
+    }
+    val totalPage = result.int("total_page")
+    val hasMore = when {
+        // 网页端：已加载页数 = offset/limit + 1，小于 total_page 才有下一页；空页也视为没有更多
+        totalPage > 0 -> drafts.isNotEmpty() && offset / limit.coerceAtLeast(1) + 1 < totalPage
+        result.containsKey("has_more") -> result.bool("has_more")
+        result.containsKey("no_more") -> !result.bool("no_more") && drafts.isNotEmpty()
+        else -> drafts.size >= limit
+    }
+    return DraftsPage(drafts, hasMore)
 }
 
 /** 解析搜索热榜条目里的图片：普通 URL 直接返回；{"light":"...","dark":"..."} 拆出浅色 / 深色两张。 */

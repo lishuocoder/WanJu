@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.littleblackbox.app.ui.theme.ForceStatusBarIcons
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -49,6 +51,13 @@ fun VideoPlayerOverlay(url: String, onDismiss: () -> Unit) {
     var failed by remember(url) { mutableStateOf(false) }
     var errorText by remember(url) { mutableStateOf("") }
     BackHandler(onBack = onDismiss)
+    // 全屏黑底播放：临时隐藏根布局顶部的状态栏磨砂遮罩，并把状态栏图标强制为白色（浅色主题下也清晰可见）
+    val scrimController = LocalStatusBarScrimController.current
+    DisposableEffect(scrimController) {
+        scrimController.suppress()
+        onDispose { scrimController.release() }
+    }
+    ForceStatusBarIcons(darkIcons = false)
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         key(url) {

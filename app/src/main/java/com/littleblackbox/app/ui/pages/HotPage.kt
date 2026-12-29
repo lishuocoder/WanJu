@@ -76,11 +76,18 @@ fun HotPage(navigator: AppNavigator) {
         contentWindowInsets = WindowInsets(0),
         containerColor = MiuixTheme.colorScheme.surface,
     ) { inner ->
-        val topInset = if (showTopBar) inner.calculateTopPadding() else statusTop
+        // 顶栏展开时 inner.top 是顶栏高度（miuix TopAppBar 自带状态栏 inset）；顶栏收起后 miuix Scaffold 会把它归 0，
+        // 列表直接铺到屏幕最顶端、滚动时从透明状态栏下方穿过。
+        // 设置里关闭顶栏时把状态栏高度并入列表顶部留白，滚动时内容同样能进入状态栏下方（保持沉浸效果一致）。
+        val topInset = if (showTopBar) inner.calculateTopPadding() else 0.dp
+        val extraTop = if (showTopBar) 0.dp else statusTop
         Box(Modifier.fillMaxSize().nestedScroll(hideConnection)) {
             Column(Modifier.fillMaxSize().padding(top = topInset)) {
                 when (val state = handle.state) {
-                    LoadState.Loading -> SkeletonFeedList(modifier = Modifier.fillMaxSize(), count = 4)
+                    LoadState.Loading -> SkeletonFeedList(
+                        modifier = Modifier.fillMaxSize().padding(top = extraTop),
+                        count = 4,
+                    )
                     is LoadState.Error -> ErrorView(state.message, onRetry = { handle.retry() })
                     is LoadState.Ready -> {
                         val topics = state.data
@@ -92,7 +99,7 @@ fun HotPage(navigator: AppNavigator) {
                                 contentPadding = PaddingValues(
                                     start = 12.dp,
                                     end = 12.dp,
-                                    top = 10.dp,
+                                    top = 10.dp + extraTop,
                                     bottom = 24.dp + bottomInset,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),

@@ -27,6 +27,7 @@ import com.littleblackbox.app.ui.components.AppTabRow
 import com.littleblackbox.app.ui.components.BackIconButton
 import com.littleblackbox.app.ui.components.PagedFeedList
 import com.littleblackbox.app.ui.components.collapsibleHeader
+import com.littleblackbox.app.ui.components.nonTopWindowInsets
 import com.littleblackbox.app.ui.components.rememberHideHeaderConnection
 import com.littleblackbox.app.ui.components.rememberHideHeaderState
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -95,6 +96,7 @@ fun TopicDetailPage(topicId: Long, topicName: String, navigator: AppNavigator) {
                 }
             }
         },
+        contentWindowInsets = nonTopWindowInsets(),
         containerColor = MiuixTheme.colorScheme.surface,
     ) { inner ->
         Box(Modifier.fillMaxSize().nestedScroll(hideConnection)) {

@@ -1,8 +1,5 @@
 package com.littleblackbox.app.ui.components
 
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -13,16 +10,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
 /**
@@ -91,44 +85,16 @@ fun rememberHideHeaderConnection(state: HideHeaderState, enabled: Boolean = true
 /**
  * 让作为顶栏的 Composable 随 [state] 向上滑出并收缩自身占位：
  * - 顶栏高度减小的同时整体上移，列表会平滑地跟着上移；
- * - 最多只隐藏到状态栏下沿（保留状态栏高度的空白），避免内容钻到状态栏文字底下；
- * - 顶栏上移过程中标题/返回键会滑入状态栏区域，这里用顶栏底色把状态栏高度的那一条盖住，
- *   保证标题不会和系统状态栏的时间、电量图标重叠；
+ * - 不再为状态栏保留固定高度：顶栏可以完全收起（高度归 0），页面内容一直铺到屏幕最顶端，
+ *   滚动时内容直接从透明状态栏下方穿过；状态栏图标可读性由根布局顶部的磨砂遮罩（背景模糊 + 主题色着色）保证；
  * - 状态读取发生在 measure 阶段，进度变化会触发重新测量，无需额外动画。
  */
 @Composable
-fun Modifier.collapsibleHeader(state: HideHeaderState, enabled: Boolean = true): Modifier {
-    val keepTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val keepPx = with(LocalDensity.current) { keepTop.toPx() }
-    val maskColor = MiuixTheme.colorScheme.surface
-    // clipToBounds：顶栏上移后超出自身占位的部分不能绘制到页面内容上
-    return this
-        .clipToBounds()
-        .drawWithContent {
-            drawContent()
-            // 顶栏（含 miuix TopAppBar 自带的 systemBars 顶部 inset）整体上移后，
-            // 标题会进入状态栏区域；用顶栏底色盖住最上方 keepPx 高的一条，裁掉重叠部分。
-            if (enabled && keepPx > 0f && size.height > 0f) {
-                drawRect(
-                    color = maskColor,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, keepPx),
-                )
-            }
-        }
-        .layout { measurable, constraints ->
-            val placeable = measurable.measure(constraints)
-            val hideable = if (enabled) (placeable.height - keepPx).coerceAtLeast(0f) else 0f
-            val hidden = (hideable * state.progress).roundToInt().coerceIn(0, placeable.height)
-            layout(placeable.width, placeable.height - hidden) {
-                placeable.place(0, -hidden)
-            }
-        }
-}
+fun Modifier.collapsibleHeader(state: HideHeaderState, enabled: Boolean = true): Modifier =
+    collapsibleSection(state, enabled)
 
 /**
- * 让页面内一块「非状态栏区域」的区块（如首页顶部的分类行）随 [state] 向上滑出并收缩自身占位：
- * 与 [collapsibleHeader] 的区别是不保留状态栏高度、也不绘制状态栏遮罩，整块内容可以完全收起。
+ * 让页面内一块区块（如首页顶部的分类行）随 [state] 向上滑出并收缩自身占位，整块内容可以完全收起。
  * 需配合 [rememberHideHeaderConnection] 使用（同一滚动连接驱动顶栏与区块一起隐藏 / 恢复）。
  */
 @Composable

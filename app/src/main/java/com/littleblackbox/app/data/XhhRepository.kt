@@ -557,9 +557,12 @@ class XhhRepository(private val client: XhhClient, val session: SessionStore) {
     }
 
     /**
-     * 发布 / 编辑图文帖（link_tag=27）：POST /bbs/app/api/link/post（表单体，hkey offset=1，不使用 _rnd）。
-     * editLinkId 非空时走编辑模式（表单追加 edit=1 与 link_id）。
-     * 成功后返回帖子 link_id。失败按业务状态映射为 [XhhException]。
+     * 发布 / 保存草稿 / 编辑图文帖（link_tag=27）：POST /bbs/app/api/link/post
+     * （表单体，hkey offset=1，网页写接口必须带 v16 _rnd 签名 rnd=true，否则服务端返回「缺失参数」）。
+     * editLinkId 非空时走编辑模式（表单追加 edit=1 与 link_id）；draft=true 只保存草稿（draft=1），否则正式发布（不带 draft）。
+     * 正式发布校验：标题必填且 ≤30 字、正文与图片不同时为空、至少一个社区、转载来源必填、话题标签 ≤5；
+     * 保存草稿放宽为：仅校验标题长度上限，且正文与图片不能同时为空（服务端要求「正文内容不能为空」，空白草稿无法保存）。
+     * 成功后返回帖子 link_id；编辑/提交草稿未返回新 ID 时回退为 editLinkId。失败按业务状态映射为 [XhhException]。
      */
     suspend fun publishLinkPost(
         title: String,
@@ -567,22 +570,61 @@ class XhhRepository(private val client: XhhClient, val session: SessionStore) {
         images: List<UploadedImage>,
         topicIds: List<Long>,
         editLinkId: Long? = null,
+        settings: LinkPostSettings = LinkPostSettings(),
+        draft: Boolean = false,
     ): Long {
         val editing = editLinkId != null && editLinkId > 0L
-        val action = if (editing) "保存" else "发布"
+        val action = when {
+            draft -> "保存草稿"
+            editing -> "保存"
+            else -> "发布"
+        }
         val trimmedTitle = title.trim()
         val trimmedContent = content.trim()
-        if (trimmedTitle.isEmpty()) throw XhhException(XhhException.Kind.API, "请填写标题")
         if (trimmedTitle.length > 30) throw XhhException(XhhException.Kind.API, "标题最多 30 个字")
-        if (trimmedContent.isEmpty() && images.isEmpty()) {
-            throw XhhException(XhhException.Kind.API, "正文和图片不能同时为空")
+        if (draft) {
+            if (trimmedContent.isEmpty() && images.isEmpty()) {
+                throw XhhException(XhhException.Kind.API, "正文内容不能为空，无法保存空白草稿")
+            }
+        } else {
+            if (trimmedTitle.isEmpty()) throw XhhException(XhhException.Kind.API, "请填写标题")
+            if (trimmedContent.isEmpty() && images.isEmpty()) {
+                throw XhhException(XhhException.Kind.API, "正文和图片不能同时为空")
+            }
+            if (topicIds.isEmpty()) throw XhhException(XhhException.Kind.API, "请至少选择一个社区")
+            if (settings.original == 0) {
+                if (settings.transInSite) {
+                    if (settings.intrasiteSourceLinkId.isBlank()) {
+                        throw XhhException(XhhException.Kind.API, "请输入正确的站内内容链接")
+                    }
+                } else if (settings.source.isBlank()) {
+                    throw XhhException(XhhException.Kind.API, "请输入转载来源")
+                }
+            }
         }
-        if (topicIds.isEmpty()) throw XhhException(XhhException.Kind.API, "请至少选择一个社区")
+        val cleanedHashtags = settings.hashtags.map { it.trim().trimStart('#').trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        if (cleanedHashtags.size > 5) throw XhhException(XhhException.Kind.API, "最多选择 5 个话题")
+        val cleanSettings = settings.copy(
+            hashtags = cleanedHashtags,
+            declaration = settings.declaration.coerceIn(0, 2),
+            viewLimit = settings.viewLimit.coerceIn(1, 3),
+        )
 
         val resp = client.postForResponse(
             path = "/bbs/app/api/link/post",
-            body = buildLinkPostForm(trimmedTitle, trimmedContent, images, topicIds, editLinkId.takeIf { editing }),
+            body = buildLinkPostForm(
+                title = trimmedTitle,
+                content = trimmedContent,
+                images = images,
+                topicIds = topicIds,
+                editLinkId = editLinkId.takeIf { editing },
+                settings = cleanSettings,
+                draft = draft,
+            ),
             offset = 1,
+            rnd = true,
         )
         when (resp.status) {
             "ok" -> Unit
@@ -604,21 +646,80 @@ class XhhRepository(private val client: XhhClient, val session: SessionStore) {
         return linkId
     }
 
-    /** 发帖页社区搜索（需要登录，失败时静默返回空）。q 为空时取推荐列表。 */
-    suspend fun searchEditorTopics(keyword: String): List<Topic> {
+    /**
+     * 发帖页搜索：同一接口（topic_selection/search）的 search_result 混排社区与话题标签，
+     * 按 search_type 拆分为社区（Topic）与话题标签（EditorHashtag）；需要登录，失败时静默返回空。
+     */
+    suspend fun searchEditor(keyword: String): EditorSearchResult {
         return runCatching {
             val result = client.get(
                 "/bbs/app/api/post_editor/topic_selection/search",
                 mapOf("q" to keyword, "only_hashtag" to 0, "limit" to 20),
             )
-            parseEditorTopics(result)
-        }.getOrDefault(emptyList())
+            EditorSearchResult(parseEditorTopics(result), parseEditorHashtags(result))
+        }.getOrDefault(EditorSearchResult())
     }
 
-    /** 发帖页推荐社区（需要登录，失败时静默返回空）。 */
-    suspend fun editorTopics(): List<Topic> {
-        return runCatching { parseEditorTopics(client.get("/bbs/app/api/post_editor/topic_selection/index")) }
-            .getOrDefault(emptyList())
+    /** 发帖页推荐（topic_selection/index）：社区 + 话题标签（hashtag_list）；失败时静默返回空。 */
+    suspend fun editorSuggestions(): EditorSearchResult {
+        return runCatching {
+            val result = client.get("/bbs/app/api/post_editor/topic_selection/index")
+            EditorSearchResult(parseEditorTopics(result), parseEditorHashtags(result))
+        }.getOrDefault(EditorSearchResult())
+    }
+
+    /** 发帖页社区搜索（兼容旧调用）。 */
+    suspend fun searchEditorTopics(keyword: String): List<Topic> = searchEditor(keyword).topics
+
+    /** 发帖页推荐社区（兼容旧调用）。 */
+    suspend fun editorTopics(): List<Topic> = editorSuggestions().topics
+
+    /** 发帖页话题标签搜索。 */
+    suspend fun searchEditorHashtags(keyword: String): List<EditorHashtag> = searchEditor(keyword).hashtags
+
+    /** 发帖页推荐话题标签（topic_selection/index 的 hashtag_list）。 */
+    suspend fun editorHashtags(): List<EditorHashtag> = editorSuggestions().hashtags
+
+    /**
+     * 登录后发帖设置能力：GET /bbs/app/api/topic/index?is_post=1&post_tab=1&is_new_style=1&type=list&link_id=...
+     * 匿名或接口变更时 extra_declaration_choice / 创作计划 / allow_schedule 缺失，按空/不可用处理。
+     */
+    suspend fun publishOptions(linkId: Long = 0L): PublishOptions {
+        return runCatching {
+            val result = client.get(
+                "/bbs/app/api/topic/index",
+                linkedMapOf(
+                    "is_post" to 1,
+                    "post_tab" to 1,
+                    "is_new_style" to 1,
+                    "type" to "list",
+                    "link_id" to linkId,
+                ),
+            )
+            parsePublishOptions(result)
+        }.getOrDefault(PublishOptions())
+    }
+
+    /** 草稿箱列表（需要登录）：offset 为已加载条数（按 limit 递增），配合 result.total_page 分页。 */
+    suspend fun drafts(offset: Int = 0, limit: Int = 40): DraftsPage {
+        val result = client.get(
+            "/bbs/app/link/drafts",
+            linkedMapOf("offset" to offset, "limit" to limit, "no_more" to "false"),
+        )
+        return parseDrafts(result, offset, limit)
+    }
+
+    /** 删除草稿：与网页草稿箱一致调用 GET /bbs/app/link/change/status?status=0&link_id=...；失败时兜底旧删除接口。 */
+    suspend fun deleteDraft(linkId: Long) {
+        try {
+            client.get(
+                "/bbs/app/link/change/status",
+                linkedMapOf("status" to 0, "link_id" to linkId),
+            )
+        } catch (e: XhhException) {
+            if (e.kind == XhhException.Kind.LOGIN_REQUIRED || e.kind == XhhException.Kind.CAPTCHA) throw e
+            client.post("/bbs/app/link/delete", linkedMapOf("link_id" to linkId), offset = 0)
+        }
     }
 
     /** 表情列表（匿名可读），解析为分组列表；调用方通常经 [EmojiCatalog.lookup] 取查表。 */

@@ -3,6 +3,7 @@ package com.littleblackbox.app.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -33,6 +34,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 用于首页信息流、社区帖子、社区头条、我的收藏等。
  *
  * 下拉刷新使用自研 [PullRefresh]（只在顶部下拉时消费手势，不干扰列表滚动）。
+ *
+ * [header] 传进来后会作为列表的第一项，和帖子一起滚动（首页分类行就挂在这里）；
+ * 加载中 / 错误 / 空态时同样显示在占位内容上方，并保持可下拉刷新。
  */
 @Composable
 fun PagedFeedList(
@@ -43,17 +47,23 @@ fun PagedFeedList(
     onOpenTopic: ((Topic) -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
     listState: LazyListState = rememberLazyListState(),
+    header: (@Composable () -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(pager) { pager.ensureLoaded(scope) }
     // 悬浮导航栏浮在内容之上：在调用方给的底部留白上再补一段，避免最后一条内容被胶囊挡住
     val bottomInset = LocalBottomContentInset.current
     val layoutDirection = LocalLayoutDirection.current
-    val effectivePadding = remember(contentPadding, bottomInset, layoutDirection) {
+    // 横向留白改为加在每个列表项上（而不是 LazyColumn 的 contentPadding），这样 header 可以通栏铺满
+    val itemHorizontalPadding = remember(contentPadding, layoutDirection) {
         PaddingValues(
             start = contentPadding.calculateStartPadding(layoutDirection),
-            top = contentPadding.calculateTopPadding(),
             end = contentPadding.calculateEndPadding(layoutDirection),
+        )
+    }
+    val listPadding = remember(contentPadding, bottomInset) {
+        PaddingValues(
+            top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + bottomInset,
         )
     }
@@ -63,37 +73,56 @@ fun PagedFeedList(
         modifier = modifier.fillMaxSize(),
     ) {
         when {
-            pager.isLoading && pager.items.isEmpty() -> PaddedBox(effectivePadding) {
+            pager.isLoading && pager.items.isEmpty() -> PaddedBox(listPadding, header) {
                 SkeletonFeedList(modifier = Modifier.fillMaxSize())
             }
-            pager.error != null && pager.items.isEmpty() -> PaddedBox(effectivePadding) {
+            pager.error != null && pager.items.isEmpty() -> PaddedBox(listPadding, header) {
                 ErrorView(pager.error.orEmpty(), onRetry = { pager.retry(scope) })
             }
-            pager.items.isEmpty() -> PaddedBox(effectivePadding) { EmptyView("这里暂时没有内容，下拉刷新试试") }
+            pager.items.isEmpty() -> PaddedBox(listPadding, header) { EmptyView("这里暂时没有内容，下拉刷新试试") }
             else -> LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = effectivePadding,
+                contentPadding = listPadding,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (header != null) {
+                    item(key = "paged_header") { header() }
+                }
                 items(pager.items, key = { it.linkId }) { link ->
                     FeedCard(
                         link = link,
                         onClick = { onOpenPost(link.linkId) },
                         onUserClick = { if (link.user.userId.isNotBlank()) onOpenUser(link.user.userId) },
                         onTopicClick = onOpenTopic,
+                        modifier = Modifier.padding(itemHorizontalPadding),
                     )
                 }
-                item(key = "paged_footer") { PagerFooter(pager) }
+                item(key = "paged_footer") {
+                    PagerFooter(pager, modifier = Modifier.padding(itemHorizontalPadding))
+                }
             }
         }
     }
 }
 
-/** 状态占位视图需要避开顶部标题栏区域，同时保持可下拉刷新。 */
+/** 状态占位视图需要避开顶部标题栏区域，同时保持可下拉刷新；有 [header] 时先显示在占位内容上方。 */
 @Composable
-private fun PaddedBox(contentPadding: PaddingValues, content: @Composable BoxScope.() -> Unit) {
-    PullablePlaceholder(contentPadding = contentPadding, content = content)
+private fun PaddedBox(
+    contentPadding: PaddingValues,
+    header: (@Composable () -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    PullablePlaceholder(contentPadding = contentPadding) {
+        if (header == null) {
+            content()
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                header()
+                Box(Modifier.fillMaxWidth().weight(1f), content = content)
+            }
+        }
+    }
 }
 
 /** 分页页脚：加载中 / 加载失败重试 / 自动触底加载 / 到底提示。 */

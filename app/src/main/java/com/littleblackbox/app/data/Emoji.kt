@@ -119,6 +119,21 @@ fun buildEmojiLookup(groups: List<XhhEmojiGroup>): Map<String, EmojiEntry> {
 }
 
 /**
+ * 生成插入输入框的表情 token（形如 `[cube_xxx]`）：优先用 `分组Code_归一化Code`（与 [buildEmojiLookup]
+ * 写入的 token 键一致，展示时可直接命中查表），缺分组或 code 时退回原始 code / 图片文件名。
+ */
+fun emojiInsertToken(group: XhhEmojiGroup, emoji: XhhEmoji): String {
+    val code = emoji.code.trim()
+    val normalizedCode = normalizeEmojiToken(code)
+    val key = if (group.groupCode.isNotEmpty() && normalizedCode.isNotEmpty()) {
+        "${group.groupCode}_$normalizedCode"
+    } else {
+        code.ifEmpty { emojiImageKey(emoji.img) }
+    }
+    return "[$key]"
+}
+
+/**
  * 将文本按表情 token（`[xxx]`，1~40 字符）切分：
  * 命中查表则输出表情片段；未命中（含 `[cube_xxx]`）回退为去掉 cube_ 前缀的文字。
  */
@@ -168,8 +183,14 @@ object EmojiCatalog {
     @Volatile
     private var lastAttemptAt: Long = 0L
 
+    @Volatile
+    private var groupsCache: List<XhhEmojiGroup> = emptyList()
+
     /** 已加载的表情表（未加载完成时为空表，调用方回退为纯文字）。 */
     fun cached(): Map<String, EmojiEntry> = cache
+
+    /** 已加载的表情分组列表（供表情选择面板展示，未加载完成时为空表）。 */
+    fun cachedGroups(): List<XhhEmojiGroup> = groupsCache
 
     suspend fun lookup(repo: XhhRepository, now: Long = System.currentTimeMillis()): Map<String, EmojiEntry> {
         cache.takeIf { it.isNotEmpty() }?.let { return it }
@@ -179,8 +200,16 @@ object EmojiCatalog {
             lastAttemptAt = now
             val groups = runCatching { repo.emojiGroups() }.getOrDefault(emptyList())
             val built = buildEmojiLookup(groups)
+            if (groups.isNotEmpty()) groupsCache = groups
             if (built.isNotEmpty()) cache = built
             built
         }
+    }
+
+    /** 表情分组列表（表情选择面板用）：与查表共用同一次请求与 60 秒失败退避。 */
+    suspend fun groups(repo: XhhRepository, now: Long = System.currentTimeMillis()): List<XhhEmojiGroup> {
+        groupsCache.takeIf { it.isNotEmpty() }?.let { return it }
+        lookup(repo, now)
+        return groupsCache
     }
 }

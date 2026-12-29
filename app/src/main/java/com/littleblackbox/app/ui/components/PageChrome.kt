@@ -4,9 +4,15 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -30,10 +36,20 @@ fun BackIconButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
 }
 
 /**
+ * 页面 Scaffold 的窗口 inset：只保留底部系统导航栏与左右挖孔，顶部不再给状态栏预留高度。
+ * 配合可完全收起的顶栏使用——顶栏收起后内容直接铺到屏幕最顶端、滚动时从状态栏下方穿过，
+ * 状态栏图标可读性由根布局顶部的磨砂遮罩保证（内容真正画到透明状态栏下方，即沉浸式状态栏）。
+ */
+@Composable
+fun nonTopWindowInsets(): WindowInsets = WindowInsets.navigationBars
+    .only(WindowInsetsSides.Bottom)
+    .union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+
+/**
  * 二级页统一脚手架：小标题栏 + 返回按钮。
- * 默认 contentWindowInsets 会把底部系统导航栏留给页面内边距（innerPadding.bottom）。
- * 页面内容向下滚动（翻阅下文）时顶栏自动上滑隐藏，反向滚动时恢复显示；
- * 顶栏隐藏后 Scaffold 会把它的高度从 innerPadding 里扣掉，内容区随之向上铺开。
+ * contentWindowInsets 只保留底部系统导航栏（innerPadding.bottom），顶部状态栏高度不再占位：
+ * 页面内容向下滚动（翻阅下文）时顶栏连同状态栏留白一起完全收起，反向滚动时恢复显示；
+ * 顶栏收起后内容向上铺满到屏幕顶端，从透明状态栏下方穿过（顶部由根布局的磨砂遮罩着色模糊）。
  */
 @Composable
 fun SubPageScaffold(
@@ -63,6 +79,7 @@ fun SubPageScaffold(
             }
         },
         bottomBar = bottomBar,
+        contentWindowInsets = nonTopWindowInsets(),
         containerColor = MiuixTheme.colorScheme.surface,
     ) { inner ->
         // 挂在滚动内容外层，观察列表 / 下拉刷新等子节点产生的滚动距离

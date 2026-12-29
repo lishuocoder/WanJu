@@ -101,10 +101,14 @@ fun ProfilePage(navigator: AppNavigator) {
         contentWindowInsets = WindowInsets(0),
         containerColor = MiuixTheme.colorScheme.surface,
     ) { inner ->
-        val topInset = if (showTopBar) inner.calculateTopPadding() else statusTop
+        // 顶栏展开时 inner.top 是顶栏高度（miuix TopAppBar 自带状态栏 inset）；顶栏收起后 miuix Scaffold 会把它归 0，
+        // 内容直接铺到屏幕最顶端、滚动时从透明状态栏下方穿过。
+        // 设置里关闭顶栏时把状态栏高度并入滚动内容的顶部留白，滚动时内容同样能进入状态栏下方（保持沉浸效果一致）。
+        val topInset = if (showTopBar) inner.calculateTopPadding() else 0.dp
+        val extraTop = if (showTopBar) 0.dp else statusTop
         if (profile == null) {
             NotLoggedInPanel(
-                modifier = Modifier.fillMaxSize().padding(top = topInset),
+                modifier = Modifier.fillMaxSize().padding(top = topInset + extraTop),
                 onLogin = { navigator.push(Screen.Login) },
             )
         } else {
@@ -116,7 +120,7 @@ fun ProfilePage(navigator: AppNavigator) {
                     .padding(top = topInset)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp)
-                    .padding(top = 8.dp, bottom = 24.dp + bottomInset),
+                    .padding(top = 8.dp + extraTop, bottom = 24.dp + bottomInset),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Card(
@@ -211,6 +215,15 @@ fun ProfilePage(navigator: AppNavigator) {
                         title = "发布帖子",
                         summary = "分享你的动态、图片与话题",
                         onClick = { navigator.push(Screen.Publish()) },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MiuixTheme.colorScheme.dividerLine,
+                    )
+                    ArrowPreference(
+                        title = "草稿箱",
+                        summary = "未发布的帖子草稿，可继续编辑、发布或删除",
+                        onClick = { navigator.push(Screen.Drafts) },
                     )
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),

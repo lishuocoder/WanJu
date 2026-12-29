@@ -21,10 +21,12 @@ class ScreenEncodingTest {
         Screen.FavFolderLinks("folder_1", "我的收藏: 游戏 / 测试"),
         Screen.Publish(),
         Screen.Publish(9988776655L),
+        Screen.Publish(9988776655L, asDraft = true),
         Screen.Login,
         Screen.Settings,
         Screen.Messages,
         Screen.History,
+        Screen.Drafts,
     )
 
     @Test

@@ -14,13 +14,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -63,7 +62,6 @@ import com.littleblackbox.app.ui.components.PagedFeedList
 import com.littleblackbox.app.ui.components.SkeletonCategoryRow
 import com.littleblackbox.app.ui.components.TopicIconTile
 import com.littleblackbox.app.ui.components.collapsibleHeader
-import com.littleblackbox.app.ui.components.collapsibleSection
 import com.littleblackbox.app.ui.components.rememberHideHeaderConnection
 import com.littleblackbox.app.ui.components.rememberHideHeaderState
 import com.littleblackbox.app.ui.rememberLoad
@@ -100,7 +98,7 @@ fun createHomePager(repo: XhhRepository): PagedList<LinkItem> = PagedList(keyOf 
 }
 
 /**
- * 首页：顶栏（向下滚动隐藏、反向滚动恢复）+ 图标式横向分类行 + 信息流。
+ * 首页：顶栏（向下滚动隐藏、反向滚动恢复）+ 信息流；图标式横向分类行作为信息流列表的头部，和帖子一起滚动。
  * 悬浮工具栏 / 悬浮按钮可按设置叠加在页面上；悬浮工具栏里带「发布帖子」入口。
  * 悬浮刷新按钮不常驻：信息流累计向下滚动约两屏后才出现；点击刷新时同时把列表滚回顶部。
  */
@@ -111,9 +109,8 @@ fun HomePage(pager: PagedList<LinkItem>, navigator: AppNavigator) {
     val scope = rememberCoroutineScope()
     val categories = rememberLoad(Unit) { repo.topicCategories() }
     val showTopBar = ui.showTopAppBar
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val hideState = rememberHideHeaderState()
-    // 顶栏与分类行共用同一滚动进度：即便设置里关闭了顶栏，下滑时分类行也照常收起
+    // 顶栏随列表滚动收起 / 恢复；分类行已并入列表，跟内容一起滚走，不再单独控制显隐
     val hideConnection = rememberHideHeaderConnection(hideState)
     val bottomInset = LocalBottomContentInset.current
 
@@ -155,28 +152,36 @@ fun HomePage(pager: PagedList<LinkItem>, navigator: AppNavigator) {
         contentWindowInsets = WindowInsets(0),
         containerColor = MiuixTheme.colorScheme.surface,
     ) { inner ->
-        val topInset = if (showTopBar) inner.calculateTopPadding() else statusTop
+        // 顶栏展开时 inner.top 是顶栏高度（miuix TopAppBar 自带状态栏 inset）；顶栏收起后 miuix Scaffold 会把它归 0，
+        // 内容直接铺到屏幕最顶端、滚动时从透明状态栏下方穿过（状态栏图标可读性由根布局顶部的磨砂遮罩保证）。
+        // 设置里关闭顶栏时不再用外层 padding 把内容拦在状态栏下沿，而是让分类行自己避让状态栏，
+        // 这样滚动时列表内容同样能进入状态栏下方，保持沉浸效果一致。
+        val topInset = if (showTopBar) inner.calculateTopPadding() else 0.dp
         Box(Modifier.fillMaxSize().padding(top = topInset)) {
             Box(Modifier.fillMaxSize().nestedScroll(hideConnection).nestedScroll(scrollConnection)) {
-                Column(Modifier.fillMaxSize()) {
-                    // 分类行在状态栏下方，用 collapsibleSection 整块收起（不保留状态栏高度、不画遮罩）
-                    Box(Modifier.fillMaxWidth().collapsibleSection(hideState)) {
-                        CategoryStrip(
-                            handle = categories,
-                            onOpenTopic = { navigator.push(Screen.Topic(it.topicId, it.name)) },
-                            onOpenAll = { navigator.push(Screen.AllCategories) },
-                        )
-                    }
-                    PagedFeedList(
-                        pager = pager,
-                        onOpenPost = { navigator.push(Screen.Post(it)) },
-                        onOpenUser = { navigator.push(Screen.User(it)) },
-                        onOpenTopic = { navigator.push(Screen.Topic(it.topicId, it.name)) },
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 20.dp),
-                        listState = feedListState,
-                    )
-                }
+                PagedFeedList(
+                    pager = pager,
+                    onOpenPost = { navigator.push(Screen.Post(it)) },
+                    onOpenUser = { navigator.push(Screen.User(it)) },
+                    onOpenTopic = { navigator.push(Screen.Topic(it.topicId, it.name)) },
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 20.dp),
+                    listState = feedListState,
+                    header = {
+                        // 分类行作为列表第一项，和帖子一起滚出/滚回屏幕；顶栏关闭时由它自己避让状态栏
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .then(if (showTopBar) Modifier else Modifier.statusBarsPadding()),
+                        ) {
+                            CategoryStrip(
+                                handle = categories,
+                                onOpenTopic = { navigator.push(Screen.Topic(it.topicId, it.name)) },
+                                onOpenAll = { navigator.push(Screen.AllCategories) },
+                            )
+                        }
+                    },
+                )
             }
 
             if (ui.showFloatingToolbar) {

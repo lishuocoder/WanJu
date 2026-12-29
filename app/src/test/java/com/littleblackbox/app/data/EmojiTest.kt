@@ -198,4 +198,49 @@ class EmojiTest {
         assertEquals("流口水", normalizeEmojiToken("流口水"))
         assertEquals("a_cube_b", normalizeEmojiToken("a_cube_b"))
     }
+
+    @Test
+    fun emojiInsertToken_buildsGroupPrefixedToken() {
+        val cube = parseEmojiGroups(sample)[0]
+        assertEquals("[cube_流口水]", emojiInsertToken(cube, cube.emojis[0]))
+        // 原始 code 已带 cube_ 前缀时不重复拼接
+        assertEquals("[cube_流口水]", emojiInsertToken(cube, cube.emojis[0].copy(code = "cube_流口水")))
+        val big = parseEmojiGroups(sample)[1]
+        assertEquals("[grandemoji_做个好梦]", emojiInsertToken(big, big.emojis.single()))
+    }
+
+    @Test
+    fun emojiInsertToken_fallsBackWhenGroupOrCodeMissing() {
+        val noGroup = XhhEmojiGroup(
+            groupCode = "",
+            emojis = listOf(XhhEmoji(code = "heygirl_惊", img = "https://imgheybox.max-c.com/heybox/emoji/heygirl_44.png")),
+        )
+        assertEquals("[heygirl_惊]", emojiInsertToken(noGroup, noGroup.emojis.single()))
+
+        val noCode = XhhEmojiGroup(
+            groupCode = "cube",
+            emojis = listOf(XhhEmoji(code = "", img = "https://imgheybox.max-c.com/heybox/emoji/cube_194.png")),
+        )
+        assertEquals("[cube_194]", emojiInsertToken(noCode, noCode.emojis.single()))
+
+        val bare = XhhEmojiGroup(
+            groupCode = "",
+            emojis = listOf(XhhEmoji(code = "  ", img = "https://cdn.max-c.com/stickers/heyboxgirl/20.png")),
+        )
+        assertEquals("[20]", emojiInsertToken(bare, bare.emojis.single()))
+    }
+
+    @Test
+    fun emojiInsertToken_alwaysResolvesInLookupForSampleGroups() {
+        val groups = parseEmojiGroups(sample)
+        val lookup = buildEmojiLookup(groups)
+        groups.flatMap { group -> group.emojis.map { group to it } }.forEach { (group, emoji) ->
+            val token = emojiInsertToken(group, emoji)
+            val image = splitEmojiSegments("前${token}后", lookup)
+                .filterIsInstance<EmojiSegment.Image>()
+                .singleOrNull()
+            assertNotNull("表情 ${group.groupCode}/${emoji.code} 插入 token $token 应命中查表", image)
+            assertEquals(emoji.img, image!!.entry.img)
+        }
+    }
 }

@@ -17,6 +17,65 @@ data class UserBrief(
 /** 社区（话题）。 */
 data class Topic(val topicId: Long, val name: String, val picUrl: String = "")
 
+/**
+ * 关联话题（hashtag）：发帖页可搜索/选择的话题标签（topic_selection/search 的 search_type=hashtag
+ * 与 topic_selection/index 的 hashtag_list）。官网规则：单帖最多 5 个，活动话题最多 1 个。
+ */
+data class EditorHashtag(
+    val name: String,
+    val id: Long = 0L,
+    val description: String = "",
+    val isActivity: Boolean = false,
+    val subTitle: String = "",
+) {
+    /** 列表副标题：活动话题显示「活动」，其余取讨论/参与人数描述。 */
+    val subtitle: String get() = when {
+        subTitle.isNotBlank() -> subTitle
+        isActivity -> "活动"
+        else -> description
+    }
+}
+
+/** 发帖页一次搜索/推荐的社区与话题标签结果（同一接口返回，混合 search_result 按 search_type 拆分）。 */
+data class EditorSearchResult(val topics: List<Topic> = emptyList(), val hashtags: List<EditorHashtag> = emptyList())
+
+/** 发帖「其他声明」选项（topic/index 的 extra_declaration_choice：key 为整数，name 为文案）。 */
+data class ExtraDeclarationOption(val key: Int, val name: String)
+
+/** 发帖「创作计划」选项（topic/index 的 post_pic_link_plan：key 为计划标识，name 为名称）。 */
+data class CreationPlanOption(val key: String, val name: String)
+
+/**
+ * 登录后发帖设置能力（/bbs/app/api/topic/index?is_post=1 随账号返回）：
+ * 缺失字段按不可用/空处理，避免匿名或接口变更导致发帖页异常。
+ */
+data class PublishOptions(
+    val extraDeclarations: List<ExtraDeclarationOption> = emptyList(),
+    val plans: List<CreationPlanOption> = emptyList(),
+    val planApply: Boolean = false,
+    val allowSchedule: Boolean = false,
+)
+
+/** 草稿箱条目（/bbs/app/link/drafts 的 result.links[]）。 */
+data class DraftItem(
+    val linkId: Long,
+    val title: String = "",
+    val description: String = "",
+    val thumbs: List<String> = emptyList(),
+    val linkTag: Int = 0,
+    val hasVideo: Boolean = false,
+    val modifyAt: Long = 0L,
+) {
+    /** 草稿列表展示标题：标题为空回退摘要，再为空显示「未填写内容」。 */
+    val displayTitle: String get() = title.ifBlank { description.ifBlank { "未填写内容" } }
+
+    /** 图文/动态草稿（link_tag 26/27/28，或带视频）与文章草稿的展示区分。 */
+    val isImageText: Boolean get() = hasVideo || linkTag in setOf(26, 27, 28)
+}
+
+/** 草稿箱一页。 */
+data class DraftsPage(val drafts: List<DraftItem> = emptyList(), val hasMore: Boolean = false)
+
 /** 帖子 / 动态卡片。 */
 data class LinkItem(
     val linkId: Long,
@@ -203,13 +262,26 @@ data class SubCommentsPage(
     val lastval: String = "",
 )
 
-/** 帖子编辑回填数据。 */
+/** 帖子编辑回填数据（含话题标签与发布设置项；草稿继续编辑同样走该接口）。 */
 data class EditInfo(
     val title: String = "",
     val content: String = "",
     val images: List<UploadedImage> = emptyList(),
     val topics: List<Topic> = emptyList(),
     val linkTag: Int = 27,
+    val hashtags: List<String> = emptyList(),
+    /** 1 原创 / 0 转载。 */
+    val original: Int = 1,
+    /** 转载权限（原创：0 未选择 / 1 未经授权禁止转载或摘编 / 2 转载请注明作者及出处）；转载声明（转载：0 未选择 / 1 已授权 / 2 未授权）。 */
+    val declaration: Int = 0,
+    val source: String = "",
+    val transInSite: Boolean = false,
+    val intrasiteSourceLinkId: String = "",
+    val extraDeclaration: Int? = null,
+    val viewLimit: Int = 1,
+    val postType: Int = 1,
+    val planKey: String = "",
+    val scheduleTs: Long = 0L,
 )
 
 /** 消息中心条目（回复 / 点赞与收藏 / 关注 / @我的）。 */

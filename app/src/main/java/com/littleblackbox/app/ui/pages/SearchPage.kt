@@ -10,14 +10,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -296,16 +294,17 @@ fun SearchPage(navigator: AppNavigator) {
     LaunchedEffect(pager) { pager?.initialLoad() }
 
     val colors = MiuixTheme.colorScheme
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val placeholder = welcome?.defaultQuery?.takeIf { it.isNotBlank() } ?: "搜索帖子、盒友、话题"
 
     Box(Modifier.fillMaxSize().background(colors.surface)) {
-        Column(Modifier.fillMaxSize().padding(top = statusTop)) {
-            // 顶部搜索栏：无返回键的全宽圆角搜索框（搜索键提交，清空按钮回到发现页）
+        Column(Modifier.fillMaxSize()) {
+            // 顶部搜索栏：无返回键的全宽圆角搜索框（搜索键提交，清空按钮回到发现页）。
+            // 搜索栏底色一直铺到透明状态栏下方（statusBarsPadding 仅给内容留出避让），与其它 Tab 一样 edge-to-edge
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.surface)
+                    .statusBarsPadding()
                     .padding(horizontal = 14.dp)
                     .padding(top = 10.dp, bottom = 8.dp),
             ) {
