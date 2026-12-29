@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「玩聚」图标前景：墨色对话气泡 + 琥珀色播放三角 + 右上圆点。
+  108dp 画布内以 (54,54) 为中心缩放到 0.8，保证内容落在自适应图标 66dp 安全区内。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.8"
+        android:scaleY="0.8">
+        <!-- 对话气泡（带左下小尾巴） -->
+        <path android:pathData="M39,27.5 H66 A14.5,14.5 0 0 1 80.5,42 V58 A14.5,14.5 0 0 1 66,72.5 H51 L37.6,84 Q33.8,86.8 34.3,81.4 L35.3,71.6 A14.5,14.5 0 0 1 24,58 V42 A14.5,14.5 0 0 1 39,27.5 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="32"
+                    android:startY="28"
+                    android:endX="50"
+                    android:endY="82"
+                    android:type="linear">
+                    <item android:color="#252833" android:offset="0" />
+                    <item android:color="#0E0F14" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- 播放三角 -->
+        <path
+            android:pathData="M48.2,38.6 L63.4,48.4 L48.2,58.2 Z"
+            android:strokeWidth="6.4"
+            android:strokeLineJoin="round"
+            android:strokeLineCap="round">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="48"
+                    android:startY="39"
+                    android:endX="64"
+                    android:endY="58"
+                    android:type="linear">
+                    <item android:color="#FFC24B" android:offset="0" />
+                    <item android:color="#FF8700" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:startX="48"
+                    android:startY="39"
+                    android:endX="64"
+                    android:endY="58"
+                    android:type="linear">
+                    <item android:color="#FFC24B" android:offset="0" />
+                    <item android:color="#FF8700" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- 右上角圆点 -->
+        <path
+            android:fillColor="#FFA021"
+            android:pathData="M79.5,26.5 m-4.2,0 a4.2,4.2 0 1,1 8.4,0 a4.2,4.2 0 1,1 -8.4,0" />
+    </group>
+</vector>

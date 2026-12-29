@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="1024" height="1024">
+  <title>玩聚 App Icon</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FCF8EF"/>
+      <stop offset="1" stop-color="#E9DFC9"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#252833"/>
+      <stop offset="1" stop-color="#0E0F14"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFC24B"/>
+      <stop offset="1" stop-color="#FF8700"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" fill="url(#bg)"/>
+  <!-- 主体：墨色对话气泡 + 琥珀播放三角 + 右上圆点，整体缩到自适应图标安全区内 -->
+  <g transform="translate(54 54) scale(0.8) translate(-54 -54)">
+    <path d="M39 27.5 H66 A14.5 14.5 0 0 1 80.5 42 V58 A14.5 14.5 0 0 1 66 72.5 H51 L37.6 84 Q33.8 86.8 34.3 81.4 L35.3 71.6 A14.5 14.5 0 0 1 24 58 V42 A14.5 14.5 0 0 1 39 27.5 Z" fill="url(#ink)"/>
+    <path d="M48.2 38.6 L63.4 48.4 L48.2 58.2 Z" fill="url(#amber)" stroke="url(#amber)" stroke-width="6.4" stroke-linejoin="round"/>
+    <circle cx="79.5" cy="26.5" r="4.2" fill="url(#amber)"/>
+  </g>
+</svg>

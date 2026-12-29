@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 「玩聚」启动图标：暖米白底色 -->
+    <color name="ic_launcher_background">#F6EFDF</color>
+</resources>

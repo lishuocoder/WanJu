@@ -1,0 +1,23 @@
+*.iml
+.gradle/
+.kotlin/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Release 签名配置与密钥（仅本地保存，绝不入库）
+/keystore.properties
+/keystore/
+
+# 本地工具目录与画布工程文件
+/.workbuddy/
+*.miora

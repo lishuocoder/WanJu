@@ -1,0 +1,639 @@
+package com.littleblackbox.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.littleblackbox.app.data.Graph
+import com.littleblackbox.app.data.LinkItem
+import com.littleblackbox.app.data.UiSettings
+import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.MiuixIcon
+import com.littleblackbox.app.ui.pages.AllCategoriesPage
+import com.littleblackbox.app.ui.pages.FavFolderLinksPage
+import com.littleblackbox.app.ui.pages.FavFoldersPage
+import com.littleblackbox.app.ui.pages.FollowingPage
+import com.littleblackbox.app.ui.pages.HistoryPage
+import com.littleblackbox.app.ui.pages.HomePage
+import com.littleblackbox.app.ui.pages.HotPage
+import com.littleblackbox.app.ui.pages.LoginPage
+import com.littleblackbox.app.ui.pages.MessagesPage
+import com.littleblackbox.app.ui.pages.PostDetailPage
+import com.littleblackbox.app.ui.pages.ProfilePage
+import com.littleblackbox.app.ui.pages.PublishPage
+import com.littleblackbox.app.ui.pages.SearchPage
+import com.littleblackbox.app.ui.pages.SettingsPage
+import com.littleblackbox.app.ui.pages.TopicDetailPage
+import com.littleblackbox.app.ui.pages.UserProfilePage
+import com.littleblackbox.app.ui.pages.createHomePager
+import com.littleblackbox.app.ui.theme.AppTheme
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
+import top.yukonga.miuix.kmp.basic.Badge
+import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
+import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
+import top.yukonga.miuix.kmp.basic.FloatingToolbarDefaults
+import top.yukonga.miuix.kmp.basic.NavigationBar
+import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
+import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Hotspot
+import top.yukonga.miuix.kmp.icon.symbol.Photos
+import top.yukonga.miuix.kmp.icon.symbol.Profile
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** 二级页面入栈动画时长：从右侧滑入 + 淡入。 */
+private const val NAV_ENTER_DURATION_MILLIS = 300
+
+/** 二级页面返回动画时长：向右滑出。 */
+private const val NAV_EXIT_DURATION_MILLIS = 260
+
+/** 主 Tab 切换动画时长：方向性平移 + 淡入淡出。 */
+private const val TAB_TRANSITION_DURATION_MILLIS = 260
+
+/** 主 Tab 切换的平移幅度：页面宽度的 1/4，避免整页横移太生硬。 */
+private const val TAB_SLIDE_FRACTION = 4
+
+/**
+ * 是否启用平行窗口（双栏）布局：
+ * 折叠屏展开 / 平板在横屏（宽度大于高度）且屏幕最短边 ≥ 580dp 时启用。
+ * 普通手机横屏最短边只有 360~430dp 左右，不会命中；折叠屏合盖后的外屏同理。
+ */
+@Composable
+private fun rememberParallelWindowEnabled(): Boolean {
+    val config = LocalConfiguration.current
+    return config.smallestScreenWidthDp >= 580 && config.screenWidthDp > config.screenHeightDp
+}
+
+/**
+ * 应用根界面：
+ * - 四个主 Tab（首页 / 热榜 / 搜索 / 我的），切换时按 Tab 顺序方向性滑动 + 淡入淡出；
+ * - 二级页面以回退栈管理：单栏时覆盖在 Tab 之上；折叠屏 / 平板横屏时切换为平行窗口（左侧列表 + 右侧详情）；
+ *   入栈页面从右侧滑入，返回时滑出；
+ * - 回退栈内的页面全部保留在组合中（仅栈顶可见可交互），返回上一页不会重建刷新；
+ * - 返回键优先关闭栈顶二级页面，其次回到首页 Tab；
+ * - 启动时若本地存在登录 Cookie，则静默恢复账号资料；
+ * - 顶栏 / 底部导航栏（普通或悬浮）/ 导航角标 / FPS 监视器由「设置 → 界面布局」控制；
+ *   两种底部导航栏都使用半透明磨砂背景（Haze 背景模糊），内容从导航栏下方穿过。
+ */
+@Composable
+fun AppRoot() {
+    val session = Graph.session
+    val repo = Graph.repo
+    val ui = Graph.ui.state
+    val backStack = rememberSaveable(saver = ScreenStackSaver) { mutableStateListOf<Screen>() }
+    // 切换动画状态：单栏导航器与平行窗口左侧列表导航器挂在同一个回退栈上，共享同一份动画状态
+    val navTransitions = remember(backStack) { NavTransitions() }
+    // 右侧详情区 / 单栏覆盖层使用的导航器：push 追加到栈顶
+    val navigator = remember(backStack, navTransitions) {
+        AppNavigator(backStack, transitions = navTransitions)
+    }
+    // 平行窗口下左侧列表使用的导航器：点击新内容时先清空右侧已有层级，直接展示新内容
+    val listNavigator = remember(backStack, navTransitions) {
+        AppNavigator(backStack, clearStackOnPush = true, transitions = navTransitions)
+    }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // 首页信息流分页状态提升到根节点：切换 Tab、返回或折叠 / 展开切换平行窗口时都不会重新加载
+    val homePager = remember { createHomePager(repo) }
+
+    LaunchedEffect(Unit) {
+        if (session.hasCookie("user_pkey")) {
+            runCatching { repo.restoreLogin() }
+        }
+    }
+
+    BackHandler(enabled = backStack.isNotEmpty() || tab != 0) {
+        if (backStack.isNotEmpty()) navigator.pop() else tab = 0
+    }
+
+    val parallel = rememberParallelWindowEnabled()
+
+    AppTheme(themeMode = session.themeMode) {
+        // 根 Scaffold：不放置任何栏，只作为全局弹窗宿主（MiuixPopupHost）。
+        // miuix 的 OverlayDialog 默认 renderInRootScaffold = true，会注册到最外层 Scaffold 的弹窗宿主；
+        // 有这一层后，各页面（包括写在页面自身 Scaffold 之外的退出登录、免责声明、文章页菜单等弹窗）
+        // 都统一渲染在整个界面最上方，不会被主 Tab 的底部导航栏或二级页覆盖层遮挡。
+        // 根 Scaffold 不处理 insets，内容仍由各页面自行处理状态栏 / 导航栏留白。
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MiuixTheme.colorScheme.surface,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { innerPadding ->
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .background(MiuixTheme.colorScheme.surface),
+            ) {
+            // 左栏宽度：平行窗口下约占 40%，限制在 320~420dp；单栏时占满整个窗口
+            val leftWidth = if (parallel) (maxWidth * 0.4f).coerceIn(320.dp, 420.dp) else maxWidth
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.width(leftWidth).fillMaxHeight()) {
+                    MainTabs(
+                        selectedTab = tab,
+                        onSelectTab = { tab = it },
+                        navigator = if (parallel) listNavigator else navigator,
+                        ui = ui,
+                        homePager = homePager,
+                    )
+                }
+                if (parallel) {
+                    Box(
+                        Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(MiuixTheme.colorScheme.dividerLine),
+                    )
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        // 空态占位始终垫在最底层：详情页滑入 / 滑出时能透出占位提示（有详情页时对无障碍隐藏）
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .then(if (backStack.isNotEmpty()) Modifier.clearAndSetSemantics { } else Modifier),
+                        ) {
+                            ParallelPlaceholder()
+                        }
+                        if (backStack.isNotEmpty() || navigator.exiting != null) {
+                            DetailStack(backStack = backStack, navigator = navigator)
+                        }
+                    }
+                }
+            }
+
+            // 单栏模式：二级页面作为不透明覆盖层压在 Tab 之上；
+            // 最后一个页面返回时保留到退出动画播完（navigator.exiting 非空）再移除覆盖层，露出下面的主 Tab
+            if (!parallel && (backStack.isNotEmpty() || navigator.exiting != null)) {
+                DetailStack(
+                    backStack = backStack,
+                    navigator = navigator,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            if (ui.showFpsMonitor) {
+                FpsMonitor(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = 4.dp, end = 8.dp),
+                )
+            }
+            }
+        }
+    }
+}
+
+/** 二级页栈中的一个槽位：栈内页面，或正在播放退出动画的页面。 */
+private data class DetailSlotEntry(
+    val index: Int,
+    val screen: Screen,
+    /** 是否为当前真正可交互的栈顶页面。 */
+    val isTop: Boolean,
+    /** 是否需要绘制：栈顶、栈顶下一层（滑入 / 滑出动画时露出的底图）以及正在退出的页面。 */
+    val drawEnabled: Boolean,
+    /** 是否播放「从右侧滑入」的入栈动画（仅新 push / replace 进来的栈顶页面）。 */
+    val animateEnter: Boolean,
+    /** 退出动画 id；非 null 表示这是正在播放滑出动画的页面。 */
+    val exitId: Long? = null,
+)
+
+/**
+ * 二级页面栈：回退栈里的页面全部保留在组合中，只显示栈顶页面（及其下一层、正在退出的页面）。
+ * 这样从文章返回话题列表、再返回热榜等上一页时，列表数据、滚动位置与页内状态都原样保留，不会重新加载刷新。
+ * 新入栈的页面从右侧滑入；返回时被 pop 的页面继续复用原槽位（保留页内状态）向右滑出，播完动画后从组合中移除。
+ */
+@Composable
+private fun DetailStack(
+    backStack: List<Screen>,
+    navigator: AppNavigator,
+    modifier: Modifier = Modifier,
+) {
+    val exiting = navigator.exiting
+    val pushCount = navigator.pushCount
+    val entries = ArrayList<DetailSlotEntry>(backStack.size + 1)
+    backStack.forEachIndexed { index, screen ->
+        val isTop = index == backStack.lastIndex
+        entries += DetailSlotEntry(
+            index = index,
+            screen = screen,
+            isTop = isTop,
+            // 栈顶与栈顶下一层保持绘制：滑入 / 滑出动画时底图不透明，不会透出下面的主 Tab
+            drawEnabled = index >= backStack.lastIndex - 1,
+            // 只有新入栈的栈顶页面滑入；返回露出已有页面、从保存状态恢复（pushCount == 0）时不播
+            animateEnter = isTop && exiting == null && pushCount > 0L,
+        )
+    }
+    if (exiting != null) {
+        // 退出中的页面复用原槽位 key（原栈顶 index == 当前栈长度），页内状态（滚动位置等）原样保留
+        entries += DetailSlotEntry(
+            index = backStack.size,
+            screen = exiting.screen,
+            isTop = false,
+            drawEnabled = true,
+            animateEnter = false,
+            exitId = exiting.id,
+        )
+    }
+    Box(modifier.fillMaxSize()) {
+        entries.forEach { entry ->
+            key(entry.index, entry.screen) {
+                DetailSlot(entry = entry, navigator = navigator)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailSlot(entry: DetailSlotEntry, navigator: AppNavigator) {
+    // 入栈进度：0f = 在右侧屏外，1f = 停在原位；不需要入场动画的页面直接为 1f
+    val enter = remember {
+        // 每次 push / replace 只播一次入场动画：折叠 / 展开切换平行窗口导致页面重建时不重复播放
+        val playEnter = entry.animateEnter && navigator.transitions.beginEnterAnimation()
+        Animatable(if (playEnter) 0f else 1f)
+    }
+    // 退出进度：0f = 停在原位，1f = 完全滑出到右侧
+    val exit = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (enter.value < 1f) {
+            enter.animateTo(1f, tween(NAV_ENTER_DURATION_MILLIS, easing = FastOutSlowInEasing))
+        }
+    }
+    LaunchedEffect(entry.exitId) {
+        val id = entry.exitId ?: return@LaunchedEffect
+        exit.animateTo(1f, tween(NAV_EXIT_DURATION_MILLIS, easing = FastOutLinearInEasing))
+        navigator.clearExiting(id)
+    }
+    val screen = entry.screen
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                // graphicsLayer 的 lambda 是增量赋值：未赋值的属性会保留上一帧的值，
+                // 所以这里每帧都无条件写入，避免动画结束帧残留微小的偏移 / 透明度
+                val exitValue = exit.value
+                val enterValue = enter.value
+                translationX = if (exitValue > 0f) {
+                    size.width * exitValue
+                } else {
+                    size.width * (1f - enterValue)
+                }
+                alpha = if (exitValue > 0f) 1f else enterValue
+            }
+            .background(MiuixTheme.colorScheme.surface)
+            // 非栈顶 / 正在退出的页面：不参与无障碍
+            .then(if (entry.isTop) Modifier else Modifier.clearAndSetSemantics { })
+            // 深层页面：保活但不绘制
+            .then(if (entry.drawEnabled) Modifier else Modifier.drawWithContent { })
+            // 覆盖层 / 详情区挂一个只占位、不消费事件的指针节点，避免触摸穿透到下层页面或主 Tab。
+            // 注意不能在这里 consume 事件：父节点的 Main pass 晚于子节点滚动组件执行，
+            // 一旦消费，子节点会在 Final pass 判定手势「被他人消费」而放弃拖动，导致列表滑不动。
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent()
+                    }
+                }
+            },
+    ) {
+        when (screen) {
+            is Screen.Post -> PostDetailPage(screen.linkId, navigator)
+            is Screen.Topic -> TopicDetailPage(screen.topicId, screen.name, navigator)
+            is Screen.User -> UserProfilePage(screen.userId, screen.fallbackName, navigator)
+            Screen.AllCategories -> AllCategoriesPage(navigator)
+            Screen.Following -> FollowingPage(navigator)
+            Screen.FavFolders -> FavFoldersPage(navigator)
+            is Screen.FavFolderLinks -> FavFolderLinksPage(screen.folderId, screen.name, navigator)
+            is Screen.Publish -> PublishPage(navigator, editLinkId = screen.editLinkId)
+            Screen.Login -> LoginPage(navigator)
+            Screen.Settings -> SettingsPage(navigator)
+            Screen.Messages -> MessagesPage(navigator)
+            Screen.History -> HistoryPage(navigator)
+        }
+    }
+}
+
+/** 平行窗口右侧空态：尚未打开内容时的占位提示。 */
+@Composable
+private fun ParallelPlaceholder() {
+    val colors = MiuixTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.surface)
+            .padding(horizontal = 32.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .size(88.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(colors.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                MiuixIcon(MiuixIcons.Symbol.Photos, null, Modifier.size(44.dp), colors.onBackgroundVariant)
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = "选择左侧内容",
+                style = MiuixTheme.textStyles.title3,
+                fontWeight = FontWeight.Bold,
+                color = colors.onSurface,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "从列表打开帖子、话题或用户，内容会显示在这里",
+                style = MiuixTheme.textStyles.body2,
+                color = colors.onBackgroundVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MainTabs(
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit,
+    navigator: AppNavigator,
+    ui: UiSettings,
+    homePager: PagedList<LinkItem>,
+) {
+    val saveableStateHolder = rememberSaveableStateHolder()
+    val colors = MiuixTheme.colorScheme
+    val density = LocalDensity.current
+    val icons = remember {
+        listOf(
+            MiuixIcons.Symbol.HomeScreen.toImageVector(),
+            MiuixIcons.Symbol.Hotspot.toImageVector(),
+            MiuixIcons.Symbol.Search.toImageVector(),
+            MiuixIcons.Symbol.Profile.toImageVector(),
+        )
+    }
+    val labels = remember { listOf("首页", "热榜", "搜索", "我的") }
+
+    // 导航角标（设置里可开关）：目前加在「首页」标签上
+    val homeBadge: (@Composable () -> Unit)? = if (ui.showNavigationBarBadge) {
+        { Badge() }
+    } else {
+        null
+    }
+
+    val showNavigationBar = ui.showNavigationBar
+    val floatingNavigation = showNavigationBar && ui.useFloatingNavigationBar
+
+    // 导航栏磨砂背景：内容从导航栏下方穿过，导航栏用 Haze 对身后的内容做背景模糊 + 主题色半透明着色
+    val hazeState = rememberHazeState()
+    val hazeInput = remember(hazeState) { HazeInput.Sources(hazeState) }
+    val navBarBlurStyle = rememberNavBarBlurStyle(colors.surfaceContainer)
+    // 普通底部导航栏的实测高度：内容按这个高度在底部留白，避免最后一条内容被导航栏挡住
+    var classicBarHeight by remember { mutableStateOf(0.dp) }
+    // 普通模式：内容延伸到底部导航栏下方，底部按导航栏高度留白；
+    // 悬浮模式：导航栏胶囊浮在内容上方，给各页面列表底部留出一段额外空白（约等于胶囊高度 + 底部外边距）
+    val bottomContentInset = when {
+        floatingNavigation -> 84.dp
+        showNavigationBar -> classicBarHeight
+        else -> 0.dp
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // 内容层：始终铺满整个区域（延伸到底部导航栏下方，模糊才能透出滚动内容）；
+        // 需要贴在底部的元素按 LocalBottomContentInset 自行留白。
+        Box(
+            Modifier
+                .fillMaxSize()
+                .hazeSource(hazeState)
+                .then(if (!showNavigationBar) Modifier.navigationBarsPadding() else Modifier),
+        ) {
+            CompositionLocalProvider(LocalBottomContentInset provides bottomContentInset) {
+                // Tab 切换动画：往右切 Tab 时新页面从右侧滑入、旧页面向左滑出；往左切反向，同时淡入淡出
+                AnimatedContent(
+                    targetState = selectedTab,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        val direction = if (targetState > initialState) 1 else -1
+                        (
+                            slideInHorizontally(
+                                tween(TAB_TRANSITION_DURATION_MILLIS, easing = FastOutSlowInEasing),
+                            ) { width -> direction * width / TAB_SLIDE_FRACTION } +
+                                fadeIn(tween(TAB_TRANSITION_DURATION_MILLIS, easing = FastOutSlowInEasing))
+                            ) togetherWith (
+                            slideOutHorizontally(
+                                tween(TAB_TRANSITION_DURATION_MILLIS, easing = FastOutSlowInEasing),
+                            ) { width -> -direction * width / TAB_SLIDE_FRACTION } +
+                                fadeOut(tween(TAB_TRANSITION_DURATION_MILLIS, easing = FastOutSlowInEasing))
+                            )
+                    },
+                    label = "mainTab",
+                ) { tabIndex ->
+                    // 每个 Tab 的页内状态（滚动位置、搜索输入等）照旧由 SaveableStateHolder 保存
+                    saveableStateHolder.SaveableStateProvider(tabIndex) {
+                        when (tabIndex) {
+                            0 -> HomePage(homePager, navigator)
+                            1 -> HotPage(navigator)
+                            2 -> SearchPage(navigator)
+                            else -> ProfilePage(navigator)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 普通底部导航栏：覆盖在内容之上，背景改为半透明磨砂（miuix 默认是不透明纯色，会完全挡住模糊）
+        if (showNavigationBar && !floatingNavigation) {
+            NavigationBar(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { classicBarHeight = with(density) { it.height.toDp() } }
+                    .hazeBlur(input = hazeInput, style = navBarBlurStyle),
+                color = Color.Transparent,
+                mode = NavigationBarDisplayMode.entries[ui.navigationBarMode.coerceIn(0, 2)],
+            ) {
+                labels.forEachIndexed { index, label ->
+                    NavigationBarItem(
+                        selected = selectedTab == index,
+                        onClick = { onSelectTab(index) },
+                        icon = icons[index],
+                        label = label,
+                        badge = if (index == 0) homeBadge else null,
+                    )
+                }
+            }
+        }
+
+        // 悬浮导航栏模式：底部加一层从下向上的渐变遮罩，让滚动内容在胶囊附近柔和淡出（不拦截触摸）
+        if (floatingNavigation) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(132.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.45f to colors.surface.copy(alpha = 0.6f),
+                            1f to colors.surface,
+                        ),
+                    ),
+            )
+        }
+
+        // 悬浮导航栏覆盖在内容之上（自带底部导航栏 inset 与左右外边距，仅胶囊本身有背景）。
+        // 注意：FloatingNavigationBar 内部把传入的 modifier 用在胶囊上，而根节点是自带的 fillMaxWidth 容器，
+        // 直接给组件传 Modifier.align 不会作用于根节点（会跑到顶部），所以这里用外层 Box 负责贴底。
+        if (floatingNavigation) {
+            val capsuleCorner = FloatingToolbarDefaults.CornerRadius
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+            ) {
+                FloatingNavigationBar(
+                    modifier = Modifier
+                        // 磨砂层是矩形绘制：先裁剪成与胶囊一致的圆角形状，再叠背景模糊
+                        .clip(RoundedCornerShape(capsuleCorner))
+                        .hazeBlur(input = hazeInput, style = navBarBlurStyle),
+                    cornerRadius = capsuleCorner,
+                    horizontalAlignment = when (ui.floatingNavigationBarPosition) {
+                        1 -> Alignment.Start
+                        2 -> Alignment.End
+                        else -> Alignment.CenterHorizontally
+                    },
+                ) {
+                    labels.forEachIndexed { index, label ->
+                        FloatingNavigationBarItem(
+                            selected = selectedTab == index,
+                            onClick = { onSelectTab(index) },
+                            icon = icons[index],
+                            label = label,
+                            badge = if (index == 0) homeBadge else null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 导航栏磨砂背景样式：背景模糊 + 主题容器色半透明着色（参照 Haze 官方材质的写法）。
+ * Android 12+ 为真实背景模糊；更低版本 Haze 不做 RenderEffect 模糊，退化为高不透明度纯色（[HazeColorEffect] 的 fallback），
+ * 保证导航栏图标与文字始终清晰可读。
+ */
+@Composable
+private fun rememberNavBarBlurStyle(containerColor: Color): HazeBlurStyle {
+    val dark = containerColor.luminance() < 0.5f
+    return remember(containerColor, dark) {
+        HazeBlurStyle {
+            blurRadius(24.dp)
+            backgroundColor(containerColor)
+            colorEffects(
+                listOf(
+                    HazeColorEffect.tint(
+                        containerColor.copy(alpha = if (dark) 0.82f else 0.72f),
+                    ),
+                ),
+            )
+            fallbackColorEffect(
+                HazeColorEffect.tint(
+                    containerColor.copy(alpha = if (dark) 0.94f else 0.90f),
+                ),
+            )
+        }
+    }
+}
+
+/** 实时 FPS 监视器（设置里可开关）：每 0.5 秒按帧回调统计一次帧率。 */
+@Composable
+private fun FpsMonitor(modifier: Modifier = Modifier) {
+    var fps by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        var frames = 0
+        var last = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (last == 0L) last = now
+                frames += 1
+                val elapsed = now - last
+                if (elapsed >= 500_000_000L) {
+                    fps = (frames * 1_000_000_000L / elapsed).toInt()
+                    frames = 0
+                    last = now
+                }
+            }
+        }
+    }
+    Text(
+        text = "$fps FPS",
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(MiuixTheme.colorScheme.tertiaryContainer)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        style = MiuixTheme.textStyles.footnote2,
+        color = MiuixTheme.colorScheme.onTertiaryContainer,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+    )
+}

@@ -1,0 +1,170 @@
+package com.littleblackbox.app.ui
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+
+/** 应用内二级页面（叠加在四个主 Tab 之上）。 */
+sealed interface Screen {
+    data class Post(val linkId: Long) : Screen
+    data class Topic(val topicId: Long, val name: String = "") : Screen
+    data class User(val userId: String, val fallbackName: String = "") : Screen
+    data object AllCategories : Screen
+    data object Following : Screen
+    data object FavFolders : Screen
+    data class FavFolderLinks(val folderId: String, val name: String) : Screen
+    /** 发布帖子；editLinkId 非空时为编辑已有帖子。 */
+    data class Publish(val editLinkId: Long? = null) : Screen
+    data object Login : Screen
+    data object Settings : Screen
+    /** 消息通知中心（回复 / 赞与收藏 / 关注 / @我的）。 */
+    data object Messages : Screen
+    /** 本机浏览历史（最近 30 条）。 */
+    data object History : Screen
+}
+
+/**
+ * 正在播放退出动画的页面（最近一次 pop 出栈的页面）。
+ * [id] 每次 pop 自增，界面层动画结束后按 id 清除，避免误清掉后一次退出动画。
+ */
+data class ExitingScreen(val screen: Screen, val id: Long)
+
+/**
+ * 导航切换动画状态：界面层据此决定栈顶页面播放入场动画、被 pop 的页面播放退出动画。
+ * 同一回退栈可能同时挂在两个 [AppNavigator] 上（单栏导航器 + 平行窗口左侧列表导航器），
+ * 所以这份状态由两个导航器共享；它不放进可保存的页面栈里，进程重建恢复后不重播动画。
+ */
+@Stable
+class NavTransitions {
+    /** 正在播放退出动画的页面；没有时为 null。 */
+    var exiting: ExitingScreen? by mutableStateOf(null)
+        internal set
+
+    /** 入栈事件计数：push / replace 生效时递增；刚从保存状态恢复时为 0（不播入场动画）。 */
+    var pushCount: Long by mutableLongStateOf(0L)
+        internal set
+
+    private var nextExitId: Long = 0L
+
+    /** 已经播过入场动画的入栈事件计数：保证每次 push / replace 只播一次（页面因布局切换重建时不重播）。 */
+    private var animatedPushCount: Long = -1L
+
+    internal fun newExitId(): Long = ++nextExitId
+
+    internal fun clearExiting(id: Long) {
+        if (exiting?.id == id) exiting = null
+    }
+
+    /** 若本次入栈事件还没播过入场动画，则标记为已播并返回 true。 */
+    internal fun beginEnterAnimation(): Boolean {
+        if (pushCount <= 0L || animatedPushCount == pushCount) return false
+        animatedPushCount = pushCount
+        return true
+    }
+}
+
+/**
+ * 简单的回退栈导航器。
+ * [clearStackOnPush] 为 true 时（平行窗口下左侧列表使用）每次 push 先清空已有层级再展示新内容，
+ * 避免在左侧反复点选导致右侧详情层层叠加；单栏模式的导航器保持默认 false，行为等同于普通入栈。
+ * [transitions] 保存切换动画所需的共享状态，同一回退栈上的多个导航器需传入同一个实例。
+ */
+@Stable
+class AppNavigator internal constructor(
+    private val stack: SnapshotStateList<Screen>,
+    private val clearStackOnPush: Boolean = false,
+    internal val transitions: NavTransitions = NavTransitions(),
+) {
+    /** 正在播放退出动画的页面（最近一次 pop 出栈的页面）。 */
+    val exiting: ExitingScreen?
+        get() = transitions.exiting
+
+    /** 入栈事件计数：每次 push / replace 生效时递增，供界面层判断新入栈的栈顶页面需要播放入场动画。 */
+    val pushCount: Long
+        get() = transitions.pushCount
+
+    fun push(screen: Screen) {
+        transitions.exiting = null
+        if (clearStackOnPush) stack.clear()
+        stack.add(screen)
+        transitions.pushCount++
+    }
+
+    fun pop() {
+        if (stack.isNotEmpty()) {
+            val popped = stack.removeAt(stack.lastIndex)
+            transitions.exiting = ExitingScreen(popped, transitions.newExitId())
+        }
+    }
+
+    fun replace(screen: Screen) {
+        transitions.exiting = null
+        if (stack.isEmpty()) stack.add(screen) else stack[stack.lastIndex] = screen
+        transitions.pushCount++
+    }
+
+    /** 退出动画播放完毕：按 id 清除 [exiting]（期间若又发生了新的 pop 则保持不变）。 */
+    fun clearExiting(id: Long) {
+        transitions.clearExiting(id)
+    }
+}
+
+private const val FIELD_SEP = '\u001F'
+
+/**
+ * 把单个二级页面编码为可保存到 Bundle 的字符串（用于配置变化 / 进程被回收后恢复回退栈）。
+ * 字段以 U+001F（单元分隔符）分隔，避免与话题名、用户名中的普通标点冲突。
+ */
+internal fun Screen.encodeToString(): String = when (this) {
+    is Screen.Post -> "post${FIELD_SEP}$linkId"
+    is Screen.Topic -> "topic${FIELD_SEP}$topicId${FIELD_SEP}$name"
+    is Screen.User -> "user${FIELD_SEP}$userId${FIELD_SEP}$fallbackName"
+    Screen.AllCategories -> "all_categories"
+    Screen.Following -> "following"
+    Screen.FavFolders -> "fav_folders"
+    is Screen.FavFolderLinks -> "fav_folder_links${FIELD_SEP}$folderId${FIELD_SEP}$name"
+    is Screen.Publish -> "publish${FIELD_SEP}${editLinkId ?: ""}"
+    Screen.Login -> "login"
+    Screen.Settings -> "settings"
+    Screen.Messages -> "messages"
+    Screen.History -> "history"
+}
+
+/** [encodeToString] 的逆操作；无法识别时返回 null（恢复时直接跳过，不让旧数据导致崩溃）。 */
+internal fun decodeScreen(raw: String): Screen? {
+    val parts = raw.split(FIELD_SEP)
+    return when (parts.firstOrNull()) {
+        "post" -> parts.getOrNull(1)?.toLongOrNull()?.let { Screen.Post(it) }
+        "topic" -> parts.getOrNull(1)?.toLongOrNull()?.let {
+            Screen.Topic(it, parts.getOrElse(2) { "" })
+        }
+        "user" -> parts.getOrNull(1)?.let { Screen.User(it, parts.getOrElse(2) { "" }) }
+        "all_categories" -> Screen.AllCategories
+        "following" -> Screen.Following
+        "fav_folders" -> Screen.FavFolders
+        "fav_folder_links" -> parts.getOrNull(1)?.let {
+            Screen.FavFolderLinks(it, parts.getOrElse(2) { "" })
+        }
+        "publish" -> Screen.Publish(parts.getOrNull(1)?.toLongOrNull())
+        "login" -> Screen.Login
+        "settings" -> Screen.Settings
+        "messages" -> Screen.Messages
+        "history" -> Screen.History
+        else -> null
+    }
+}
+
+/** 回退栈保存器：转屏、分屏或进程被回收后，`rememberSaveable` 可据此恢复整个二级页面栈。 */
+val ScreenStackSaver = listSaver<SnapshotStateList<Screen>, String>(
+    save = { stack -> stack.map { it.encodeToString() } },
+    restore = { saved ->
+        mutableStateListOf<Screen>().apply {
+            saved.forEach { raw -> decodeScreen(raw)?.let(::add) }
+        }
+    },
+)
