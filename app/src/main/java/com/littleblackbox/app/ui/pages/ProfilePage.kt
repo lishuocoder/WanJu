@@ -28,11 +28,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.littleblackbox.app.BuildConfig
+import com.littleblackbox.app.data.AppRelease
 import com.littleblackbox.app.data.Graph
+import com.littleblackbox.app.data.UpdateChecker
+import com.littleblackbox.app.data.compareVersions
 import com.littleblackbox.app.ui.AppNavigator
 import com.littleblackbox.app.ui.LoadState
 import com.littleblackbox.app.ui.Screen
@@ -50,6 +55,7 @@ import com.littleblackbox.app.ui.components.rememberHideHeaderConnection
 import com.littleblackbox.app.ui.components.rememberHideHeaderState
 import com.littleblackbox.app.ui.components.rememberToaster
 import com.littleblackbox.app.ui.rememberLoad
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -77,7 +83,40 @@ fun ProfilePage(navigator: AppNavigator) {
     val hideState = rememberHideHeaderState()
     val hideConnection = rememberHideHeaderConnection(hideState, enabled = showTopBar)
     val bottomInset = LocalBottomContentInset.current
+    val uriHandler = LocalUriHandler.current
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateRelease by remember { mutableStateOf<AppRelease?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+
+    fun openLink(url: String) {
+        val ok = runCatching { uriHandler.openUri(url) }.isSuccess
+        if (!ok) toast("没有可用的浏览器，无法打开链接")
+    }
+
+    fun checkUpdate() {
+        if (checkingUpdate) return
+        checkingUpdate = true
+        scope.launch {
+            try {
+                val release = UpdateChecker.latestRelease()
+                when {
+                    release == null -> toast("暂未发布可用的正式版本")
+                    compareVersions(BuildConfig.VERSION_NAME, release.versionName) < 0 -> {
+                        updateRelease = release
+                        showUpdateDialog = true
+                    }
+                    else -> toast("当前已是最新版本 v${BuildConfig.VERSION_NAME}")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("检查更新失败，请检查网络后重试")
+            } finally {
+                checkingUpdate = false
+            }
+        }
+    }
     // 我的收藏数量：取自收藏夹接口统计（不是资料里的 be_favoured_num「被收藏数」）；
     // 收藏 / 取消收藏后 Graph.favVersion 递增，作为 key 触发重新统计
     val favVersion = Graph.favVersion
@@ -107,10 +146,18 @@ fun ProfilePage(navigator: AppNavigator) {
         val topInset = if (showTopBar) inner.calculateTopPadding() else 0.dp
         val extraTop = if (showTopBar) 0.dp else statusTop
         if (profile == null) {
-            NotLoggedInPanel(
-                modifier = Modifier.fillMaxSize().padding(top = topInset + extraTop),
-                onLogin = { navigator.push(Screen.Login) },
-            )
+            Column(modifier = Modifier.fillMaxSize().padding(top = topInset + extraTop)) {
+                NotLoggedInPanel(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    onLogin = { navigator.push(Screen.Login) },
+                )
+                ProfileLinksCard(
+                    checkingUpdate = checkingUpdate,
+                    onOpenRepository = { openLink(UpdateChecker.REPOSITORY_URL) },
+                    onCheckUpdate = { checkUpdate() },
+                    modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 16.dp + bottomInset),
+                )
+            }
         } else {
             val userHandle = rememberLoad(profile.userId) { repo.userProfile(profile.userId) }
             Column(
@@ -254,6 +301,12 @@ fun ProfilePage(navigator: AppNavigator) {
                     )
                 }
 
+                ProfileLinksCard(
+                    checkingUpdate = checkingUpdate,
+                    onOpenRepository = { openLink(UpdateChecker.REPOSITORY_URL) },
+                    onCheckUpdate = { checkUpdate() },
+                )
+
                 Card(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(
                         title = "退出登录",
@@ -304,6 +357,72 @@ fun ProfilePage(navigator: AppNavigator) {
             }
         }
     }
+
+    if (showUpdateDialog) {
+        val release = updateRelease
+        OverlayDialog(
+            show = showUpdateDialog,
+            title = "发现新版本",
+            summary = buildString {
+                append("当前版本 v${BuildConfig.VERSION_NAME}")
+                if (release != null) append("，最新版本 v${release.versionName}")
+                append("。\n\n")
+                val notes = release?.notes?.trim().orEmpty()
+                append(if (notes.isBlank()) "前往 GitHub Releases 页面下载新版本安装包。" else notes.take(240))
+            },
+            onDismissRequest = { showUpdateDialog = false },
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ActionTextButton(
+                    text = "稍后再说",
+                    onClick = { showUpdateDialog = false },
+                    modifier = Modifier.weight(1f),
+                )
+                ActionTextButton(
+                    text = "前往下载",
+                    onClick = {
+                        showUpdateDialog = false
+                        openLink(UpdateChecker.RELEASES_URL)
+                    },
+                    modifier = Modifier.weight(1f),
+                    primary = true,
+                )
+            }
+        }
+    }
+}
+
+/** 「我的」页通用卡片：GitHub 仓库地址与检查更新入口（登录前后均可见）。 */
+@Composable
+private fun ProfileLinksCard(
+    checkingUpdate: Boolean,
+    onOpenRepository: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(modifier = modifier.fillMaxWidth()) {
+        ArrowPreference(
+            title = "GitHub 仓库",
+            summary = UpdateChecker.REPOSITORY_URL,
+            onClick = onOpenRepository,
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            color = MiuixTheme.colorScheme.dividerLine,
+        )
+        ArrowPreference(
+            title = "检查更新",
+            summary = if (checkingUpdate) {
+                "正在检查 GitHub Releases…"
+            } else {
+                "当前版本 v${BuildConfig.VERSION_NAME}，发现新版本可跳转 Releases 下载"
+            },
+            onClick = onCheckUpdate,
+        )
+    }
 }
 
 @Composable
@@ -335,7 +454,7 @@ private fun NotLoggedInPanel(modifier: Modifier = Modifier, onLogin: () -> Unit)
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "使用手机验证码或小黑盒 App 扫码登录后，即可查看关注、收藏、发表评论并管理个人主页",
+            text = "使用小黑盒 App 扫码登录后，即可查看关注、收藏、发表评论并管理个人主页",
             style = MiuixTheme.textStyles.body2,
             color = MiuixTheme.colorScheme.onBackgroundVariant,
             textAlign = TextAlign.Center,

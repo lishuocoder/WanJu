@@ -64,6 +64,9 @@ import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+/** 短信验证码登录暂时关闭（界面保留、控件禁用），后续版本开放后改回 true 即可恢复。 */
+private const val SmsLoginEnabled = false
+
 /** 常用国家/地区区号（名称 to 区号）。 */
 private val AreaCodes = listOf(
     "中国大陆" to "+86",
@@ -235,6 +238,21 @@ private fun SmsLoginPanel(navigator: AppNavigator) {
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onBackgroundVariant,
                 )
+                if (!SmsLoginEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = "短信验证码登录功能暂未开放，正在后续版本中开发；请先切换到「扫码登录」使用小黑盒 App 扫码登录。",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        )
+                    }
+                }
 
                 // 手机号：区号选择 + 号码输入
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -242,7 +260,7 @@ private fun SmsLoginPanel(navigator: AppNavigator) {
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
                             .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                            .clickable { showAreaDialog = true }
+                            .clickable(enabled = SmsLoginEnabled) { showAreaDialog = true }
                             .padding(start = 12.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -265,7 +283,7 @@ private fun SmsLoginPanel(navigator: AppNavigator) {
                         modifier = Modifier.weight(1f),
                         label = "手机号",
                         useLabelAsPlaceholder = true,
-                        enabled = !loggingIn,
+                        enabled = SmsLoginEnabled && !loggingIn,
                         inputTransformation = phoneInput,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     )
@@ -278,7 +296,7 @@ private fun SmsLoginPanel(navigator: AppNavigator) {
                         modifier = Modifier.weight(1f),
                         label = "短信验证码",
                         useLabelAsPlaceholder = true,
-                        enabled = !loggingIn,
+                        enabled = SmsLoginEnabled && !loggingIn,
                         inputTransformation = codeInput,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
@@ -290,7 +308,7 @@ private fun SmsLoginPanel(navigator: AppNavigator) {
                             else -> "获取验证码"
                         },
                         onClick = { sendCode() },
-                        enabled = canSend,
+                        enabled = SmsLoginEnabled && canSend,
                         minWidth = 0.dp,
                     )
                 }
@@ -305,10 +323,14 @@ private fun SmsLoginPanel(navigator: AppNavigator) {
 
                 Spacer(Modifier.height(2.dp))
                 PrimaryButton(
-                    text = if (loggingIn) "正在登录…" else "登录",
+                    text = when {
+                        !SmsLoginEnabled -> "暂未开放"
+                        loggingIn -> "正在登录…"
+                        else -> "登录"
+                    },
                     onClick = { submit() },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = canLogin,
+                    enabled = SmsLoginEnabled && canLogin,
                     minHeight = 50.dp,
                     loading = loggingIn,
                 )

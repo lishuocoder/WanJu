@@ -1,5 +1,22 @@
 # 更新日志
 
+## [未发布]
+
+### 新增功能
+
+- **检查更新**：「我的」页新增「GitHub 仓库」（点击用系统浏览器打开 <https://github.com/lishuocoder/WanJu>）与「检查更新」入口，登录前后均显示；请求 GitHub `releases/latest` 并与当前 `versionName` 做语义化版本比较（跳过 draft / prerelease），有更新时弹窗显示版本号与更新说明，点击「前往下载」跳转 <https://github.com/lishuocoder/WanJu/releases>；已是最新 / 暂无正式 Release / 网络失败均有 toast 提示
+- **界面预览**：README 新增「界面预览」章节，放入真机系统截图（首页、热榜、搜索、帖子详情、我的 · GitHub 与检查更新、设置），图片存放于 `docs/screenshots/`
+
+### 调整
+
+- **首页 Tab 默认悬浮底栏**：底部导航栏默认改为胶囊形悬浮导航栏（`UiSettingsStore.useFloatingNavigationBar` 默认值 `false → true`），仍可在设置里关闭悬浮样式回退为普通整条导航或调整位置
+- **短信验证码登录暂时禁用**：登录页保留「验证码登录」Tab 与表单界面（不隐藏），输入框、区号选择、获取验证码与登录按钮全部禁用，面板内提示「暂未开放，正在后续版本中开发」并引导使用扫码登录；`LoginPage.kt` 中 `SmsLoginEnabled = false`，后续开放改回 `true` 即可恢复
+- 未登录引导文案改为仅提示扫码登录
+
+### 测试
+
+- 新增 `UpdateCheckerTest` 3 个用例（Release JSON 解析、忽略草稿 / 预发布、语义化版本比较），共 13 套件 114 个用例
+
 ## [1.1.0] - 2026-12-29
 
 ### 新增功能
