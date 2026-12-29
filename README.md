@@ -147,32 +147,6 @@ app/src/main/java/com/littleblackbox/app/
 2. `POST /account/login_code/?code=xxxxxx`：**查询参数 `code`，表单体 `phone_num`（同样 RSA 加密）**；成功条件为 `profile.heybox_id || account_detail.userid` 且 `pkey` 非空；`need_google_check` 表示该账号需要谷歌验证，不支持验证码登录。
 3. 资料取值与 JS 一致：昵称优先 `profile.nickname` 再 `account_detail.username`，头像优先 `profile.avatar` 再 `account_detail.avatar / avartar`。
 
-| 接口 | 登录 | 用途 |
-| --- | --- | --- |
-| `/bbs/app/feeds` | 否 | 首页推荐流（非确定性） |
-| `/bbs/app/topic/categories` | 否 | 社区分类（首页分类行 + 全部分类页） |
-| `/bbs/app/topic/feeds`、`/bbs/app/topic/feeds/news` | 否 | 话题帖子 / 话题头条 |
-| `/bbs/app/api/general/search/v1`、`/bbs/app/api/search/found` | 否 | 搜索 / 搜索发现（`search_found.list[]`：`name`、`icon_url`、`report_extra.welcome_page_item_type`） |
-| `/bbs/app/profile/user/profile` | 否 | 用户资料 |
-| `/bbs/app/link/related/recommend_web` | 否 | 相关推荐 |
-| `/account/get_login_code/` | — | 发送手机验证码（表单体 `phone_num` 为 RSA 密文） |
-| `/account/login_code/` | — | 验证码登录（查询参数 `code` + 表单体 `phone_num`） |
-| `/account/get_qrcode_url/`、`/account/qr_state/` | — | 扫码登录 |
-| `/bbs/app/profile/following/list` | 是 | 关注列表：数据直接在顶层 `follow_list` / `follow_cnt`，**没有 `result` 包装**；`offset/limit` 参数被忽略，一次返回全量 |
-| `/bbs/app/profile/events` | 是 | 用户动态：`list_type=moment`、`userid`、`dw=628`、`lastval` 游标（`秒.毫秒` 字符串）；`result.moments[]` 条目自带 `user` 字段，`result.user` 仅含 `post_article_count` |
-| `/bbs/app/link/tree` | **是** | 帖子详情与楼层（匿名会触发 `show_captcha`） |
-| `/account/restore_login`、`/account/logout` | 是 | 会话恢复 / 退出 |
-| `/bbs/app/profile/fav/folders`、`/bbs/app/profile/fav/folder/v2/links`、`/bbs/app/profile/fav/folder/add` | 是 | 收藏夹列表（总数优先取顶层 `cy_fav_num`，无正数时按各收藏夹 `link_num` 求和并跳过「全部」伪收藏夹）/ 收藏夹内帖子（新版分页字段 `has_next`，同时兼容 `has_more` / `no_more`）/ 新建与重命名收藏夹（带 `folder_id`） |
-| `/bbs/app/profile/award/link`、`/bbs/app/link/favour`、`/bbs/app/comment/support`、`/bbs/app/comment/create` | 是 | 点赞、收藏、评论点赞 / 取消（`comment_id`、可选 `link_id`、`support_type`：1 点赞 / 2 取消）、发表评论（无图不传 `imgs`，多图 `;` 连接；部分账号会被服务端提示「你的账号无法使用该功能…」，属账号级限制） |
-| `/bbs/app/api/link/post`、`/bbs/app/link/edit/info`、`/bbs/app/link/delete`、`/bbs/app/comment/delete` | 是 | 发帖 / 编辑回填 / 编辑提交（`edit=1` + `link_id`）/ 删帖 / 删评论 |
-| `/bbs/app/profile/follow/user`、`/bbs/app/profile/follow/user/cancel` | 是 | 关注 / 取关用户 |
-| `/bbs/app/profile/user/link/list_v2` | 是（匿名可能触发验证码） | 用户主页投稿列表（`offset/limit`） |
-| `/bbs/app/comment/sub/comments` | 是 | 楼中楼子评论（`root_comment_id` + `lastval/offset`） |
-| `/bbs/app/user/message` | 是 | 消息中心（`list_type=0/1`、`message_type=4/16`） |
-| `/bbs/app/topic/categories` 的 `latest_hot_topics` | 否 | 热榜（按 `hot.raw_hot_value` 降序） |
-| `/bbs/app/api/search/welcome_page/v2`、`/bbs/app/api/search/suggestion/v2` | 否 | 搜索热榜 / 欢迎页（`Lists[]` 分组：`head_text`、`tab_type` = fusion / gamev2 / news / miniapp、`is_hot`；条目 `text`、`image { style, image }`（`image` 为普通 URL 或 `{"light","dark"}` JSON 字符串，`style == 1` 为方形图标）、`right_tag { text, background_color }`、`index_color`、`desc`、`report`；`default_q` 为默认搜索词）与输入联想词 |
-| `/bbs/app/api/emojis/list` | 否 | 小黑盒表情包列表（cube / heygirl / grandemoji / bigemoji） |
-
 响应 HTTP 状态码恒为 200，业务状态看响应体 `status`：`ok` / `failed` / `login` / `show_captcha` / `lack_token`。
 
 ## 已知限制
