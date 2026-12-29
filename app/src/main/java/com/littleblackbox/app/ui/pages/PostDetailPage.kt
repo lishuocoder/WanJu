@@ -743,8 +743,22 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
             try {
                 repo.deleteComment(target.id)
                 deleteCommentTarget = null
+                // 本地立即移除该评论（楼层或楼中楼回复），不再重新拉取第一页：
+                // 重新加载会丢掉已翻出的后续楼层，且用户看到的列表在重新进入页面前仍会显示已删评论
+                val removedFloor = removeDeletedFloor(detail, target.id)
+                if (removedFloor != null) {
+                    // 删的是整条楼层：连带丢弃它已展开的楼中楼
+                    detail = removedFloor
+                    subStates.remove(target.id)
+                } else {
+                    // 删的是楼中楼回复：从已展开的回复里移除，并同步所在楼层的子评论数
+                    val floorId = removeDeletedReply(subStates, target.id)
+                    if (floorId != null) {
+                        detail = decrementFloorChildNum(detail, floorId)
+                    }
+                }
+                commentDelta -= 1
                 toast("评论已删除")
-                attempt += 1
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1674,4 +1688,48 @@ private fun PostDetailTopBar(
             content = actions,
         )
     }
+}
+
+
+/**
+ * 删除楼层评论：从详情里移除 root.id 等于 [commentId] 的楼层，返回更新后的详情；找不到时返回 null。
+ */
+internal fun removeDeletedFloor(detail: PostDetail?, commentId: Long): PostDetail? {
+    val current = detail ?: return null
+    val index = current.floors.indexOfFirst { it.root.id == commentId }
+    if (index < 0) return null
+    return current.copy(
+        floors = current.floors.filterIndexed { i, _ -> i != index },
+        totalFloorNum = (current.totalFloorNum - 1).coerceAtLeast(0),
+    )
+}
+
+/**
+ * 删除楼中楼回复：在所有已展开的楼中楼里移除 id 等于 [commentId] 的回复，并同步楼层的 childNum。
+ * 返回被移除回复所在的楼层 id，没有命中时返回 null。
+ */
+internal fun removeDeletedReply(
+    subStates: MutableMap<Long, SubState>,
+    commentId: Long,
+): Long? {
+    for ((floorId, state) in subStates) {
+        val index = state.replies.indexOfFirst { it.id == commentId }
+        if (index >= 0) {
+            subStates[floorId] = state.copy(replies = state.replies.filterIndexed { i, _ -> i != index })
+            return floorId
+        }
+    }
+    return null
+}
+
+
+/** 楼中楼回复被删除后，把所在楼层的子评论数减一（不低于 0）。 */
+internal fun decrementFloorChildNum(detail: PostDetail?, floorId: Long): PostDetail? {
+    val current = detail ?: return null
+    return current.copy(
+        floors = current.floors.map { floor ->
+            if (floor.root.id == floorId) floor.copy(root = floor.root.copy(childNum = (floor.root.childNum - 1).coerceAtLeast(0)))
+            else floor
+        },
+    )
 }

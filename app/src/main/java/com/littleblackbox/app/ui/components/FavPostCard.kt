@@ -77,6 +77,8 @@ fun FavPostCard(
                             Modifier
                         },
                         contentDescription = "${link.user.displayName} 的头像",
+                        // 插眼列表等接口的 link.user 只有 username、没有 avatar，用首字占位避免空圆
+                        name = link.user.displayName,
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(

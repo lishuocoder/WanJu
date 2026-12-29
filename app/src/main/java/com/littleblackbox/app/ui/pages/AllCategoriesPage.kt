@@ -122,7 +122,7 @@ private fun TopicGridItem(topic: Topic, modifier: Modifier = Modifier, onClick: 
             .padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        TopicIconTile(url = topic.picUrl, name = topic.name, size = 46.dp, cornerRadius = 13.dp)
+        TopicIconTile(url = topic.iconUrl, name = topic.name, size = 46.dp, cornerRadius = 13.dp)
         Spacer(Modifier.height(6.dp))
         Text(
             text = topic.name,

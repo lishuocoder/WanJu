@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -103,7 +104,12 @@ fun createHomePager(repo: XhhRepository): PagedList<LinkItem> = PagedList(keyOf 
  * 悬浮刷新按钮不常驻：信息流累计向下滚动约两屏后才出现；点击刷新时同时把列表滚回顶部。
  */
 @Composable
-fun HomePage(pager: PagedList<LinkItem>, navigator: AppNavigator) {
+fun HomePage(
+    pager: PagedList<LinkItem>,
+    navigator: AppNavigator,
+    reselectTick: Int = 0,
+    reselectRefresh: Boolean = false,
+) {
     val repo = Graph.repo
     val ui = Graph.ui.state
     val scope = rememberCoroutineScope()
@@ -130,6 +136,19 @@ fun HomePage(pager: PagedList<LinkItem>, navigator: AppNavigator) {
         scrollDistance.reset()
         pager.refresh(scope)
         scope.launch { feedListState.scrollToItem(0) }
+    }
+
+    /** 仅回到顶部（不刷新）：再次点击首页 Tab 时触发。 */
+    fun scrollToTop() {
+        scrollDistance.reset()
+        scope.launch { feedListState.scrollToItem(0) }
+    }
+
+    // 底部导航栏再次点击「首页」：reselectTick 自增即表示一次点击；reselectRefresh 为 true 表示双击（回顶 + 刷新）
+    LaunchedEffect(reselectTick) {
+        if (reselectTick > 0) {
+            if (reselectRefresh) refreshFromTop() else scrollToTop()
+        }
     }
 
     Scaffold(
@@ -306,7 +325,7 @@ private fun CategoryStrip(
                 }
                 items(topics, key = { it.topicId }) { topic ->
                     CategoryIconItem(label = topic.name, onClick = { onOpenTopic(topic) }) {
-                        TopicIconTile(url = topic.picUrl, name = topic.name, size = 52.dp, cornerRadius = 15.dp)
+                        TopicIconTile(url = topic.iconUrl, name = topic.name, size = 52.dp, cornerRadius = 15.dp)
                     }
                 }
             }

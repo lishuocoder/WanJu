@@ -150,12 +150,19 @@ fun XImage(
 
 /** 圆形头像。 */
 @Composable
-fun Avatar(url: String, size: Dp = 36.dp, modifier: Modifier = Modifier, contentDescription: String? = null) {
+fun Avatar(
+    url: String,
+    size: Dp = 36.dp,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+    /** 头像缺失时用于绘制首字占位的名字；为 null 则只显示底色圆。 */
+    name: String = "",
+) {
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+            .background(if (url.isBlank()) topicFallbackColor(name) else MiuixTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {
         if (url.isNotBlank()) {
@@ -164,6 +171,14 @@ fun Avatar(url: String, size: Dp = 36.dp, modifier: Modifier = Modifier, content
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
+            )
+        } else if (name.isNotBlank()) {
+            Text(
+                text = name.trim().take(1),
+                style = MiuixTheme.textStyles.title3,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
             )
         }
     }

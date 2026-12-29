@@ -135,10 +135,15 @@ internal fun parseUser(obj: JsonObject?): UserBrief {
 }
 
 internal fun parseTopic(o: JsonObject): Topic {
+    val pic = cleanUrl(o.str("pic_url").ifBlank { o.str("small_pic_url") }.ifBlank { o.str("bg_pic_url") })
+    // 实测部分社区（校园生活、动漫、影视、职场工作、绘画等）的 pic_url 是一张横向纯色纹理底图，
+    // 官方在其上叠加图标；真正的方形图标在 small_pic_url。图标展示统一用 iconUrl。
+    val icon = cleanUrl(o.str("small_pic_url")).ifBlank { pic }
     return Topic(
         topicId = o.long("topic_id").takeIf { it != 0L } ?: o.long("id"),
         name = o.str("name").ifBlank { o.str("title") },
-        picUrl = cleanUrl(o.str("pic_url").ifBlank { o.str("small_pic_url") }.ifBlank { o.str("bg_pic_url") }),
+        picUrl = pic,
+        iconUrl = icon,
     )
 }
 
@@ -408,6 +413,44 @@ internal fun parseFavFolders(result: JsonObject): List<FavFolder> {
         if (used.add("${item.id}|${item.name}")) out.add(item)
     }
     return out
+}
+
+/**
+ * 「我的插眼」列表：GET /bbs/app/profile/bbs/comment/list?only_cy=1。
+ * 插眼本质是一条 is_cy=1 的评论，所以响应是评论列表结构：顶层 result[]，每项含
+ * comment_id / text（插眼留言，可为空）/ create_at（插眼时间）/ link{...被插眼的帖子}，
+ * 顶层 lastval 为下一页游标（为空表示没有更多）。只保留 is_cy=1 且 link.id 有效的条目。
+ */
+private fun JsonObject.hasNumericIdOnly(): Boolean =
+    !containsKey("linkid") && !containsKey("link_id") && (this["id"] is JsonPrimitive)
+
+internal fun parseCyFavLinks(root: JsonObject): CyFavPage {
+    val arr = root.arr("result")
+        ?: root.arr("comments")
+        ?: root.arr("list")
+        ?: JsonArray(emptyList())
+    val items = ArrayList<CyFavItem>()
+    val seen = HashSet<Long>()
+    arr.objects().forEach { o ->
+        if (o.containsKey("is_cy") && !o.bool("is_cy", false)) return@forEach
+        val linkObj = o.obj("link") ?: return@forEach
+        // 该接口的 link 对象里帖子 ID 字段名是 id（而非 linkid / link_id），先归一再交给 parseLink
+        val normalized = if (linkObj.hasNumericIdOnly()) {
+            JsonObject(linkObj + ("linkid" to (linkObj["id"] ?: JsonPrimitive(0))))
+        } else {
+            linkObj
+        }
+        val link = parseLink(normalized)
+        if (link.linkId == 0L || !seen.add(link.linkId)) return@forEach
+        items.add(
+            CyFavItem(
+                link = link,
+                text = o.str("text"),
+                cyAt = o.long("create_at"),
+            )
+        )
+    }
+    return CyFavPage(items = items, lastval = root.str("lastval"))
 }
 
 /**
@@ -721,6 +764,24 @@ internal fun parseFollowing(root: JsonObject): FollowingResult {
     }
     val followNum = root.obj("follow_cnt")?.int("follow_num")?.takeIf { it > 0 } ?: users.size
     return FollowingResult(users, followNum)
+}
+
+/**
+ * 粉丝列表：接口 /bbs/app/profile/follower/list?userid=，数据直接在响应顶层。
+ * 容器字段兼容 follower_list / fans_list / list；总数兼容 follower_cnt.fan_num / fan_cnt.fan_num / fan_num。
+ */
+internal fun parseFollowers(root: JsonObject): FollowersResult {
+    val arr = root.arr("follower_list") ?: root.arr("fans_list") ?: root.arr("list") ?: return FollowersResult(emptyList())
+    val users = arr.objects().mapNotNull { o ->
+        val u = parseUser(o)
+        if (u.userId.isBlank() && u.username.isBlank()) null
+        else FollowUser(u, followAt = o.long("follow_at"), lastEventAt = o.long("last_event_at"))
+    }
+    val fanNum = root.obj("follower_cnt")?.int("fan_num")
+        ?: root.obj("fan_cnt")?.int("fan_num")
+        ?: root.int("fan_num").takeIf { it > 0 }
+        ?: users.size
+    return FollowersResult(users, fanNum)
 }
 
 /**

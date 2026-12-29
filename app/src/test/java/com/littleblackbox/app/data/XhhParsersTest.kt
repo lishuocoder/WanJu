@@ -922,4 +922,117 @@ class XhhParsersTest {
         assertEquals("webp" to "image/webp", ImageSaver.detectFormat(webp))
         assertEquals("jpg" to "image/jpeg", ImageSaver.detectFormat(ByteArray(0)))
     }
+
+    // ---------------- 本轮新增：分类图标 / 粉丝列表 / 插眼列表 ----------------
+
+    /**
+     * 分类图标：实测部分社区（校园生活、动漫、影视等）的 pic_url 是横向纯色纹理底图，
+     * 真正的方形图标在 small_pic_url；iconUrl 必须优先取 small_pic_url，缺失时回退 pic_url。
+     */
+    @Test
+    fun parseTopic_prefersSmallPicAsIconAndFallsBackToPic() {
+        val withSmall = parseTopic(
+            json("""{"topic_id":101,"name":"校园生活","pic_url":"https://x.com/banner.png","small_pic_url":"https://x.com/icon.png"}""")
+        )
+        assertEquals("https://x.com/icon.png", withSmall.iconUrl)
+        assertEquals("https://x.com/banner.png", withSmall.picUrl)
+
+        val noSmall = parseTopic(json("""{"topic_id":102,"name":"Wallpaper Engine","pic_url":"https://x.com/only.png"}"""))
+        assertEquals("https://x.com/only.png", noSmall.iconUrl)
+
+        val nothing = parseTopic(json("""{"id":103,"title":"无名图"}"""))
+        assertEquals("", nothing.iconUrl)
+        assertEquals(103L, nothing.topicId)
+    }
+
+    @Test
+    fun parseFollowers_acceptsContainerAndTotalVariants() {
+        val official = parseFollowers(
+            json(
+                """
+                {
+                  "status": "ok",
+                  "follower_cnt": { "fan_num": 12 },
+                  "follower_list": [
+                    { "userid": "1", "username": "甲", "avatar": "https://x.com/a.png", "level": 3, "follow_at": 1700000000 },
+                    { "userid": "2", "username": "乙", "avatar": "https://x.com/b.png", "level": 1 }
+                  ]
+                }
+                """.trimIndent()
+            )
+        )
+        assertEquals(2, official.users.size)
+        assertEquals(12, official.fanNum)
+        assertEquals("1", official.users[0].user.userId)
+        assertEquals(1700000000L, official.users[0].followAt)
+        assertEquals(0L, official.users[1].followAt)
+
+        val altContainer = parseFollowers(
+            json("""{"fan_num": 3, "fans_list": [{"userid": "9", "username": "丙"}]}""")
+        )
+        assertEquals(1, altContainer.users.size)
+        assertEquals(3, altContainer.fanNum)
+        assertEquals("丙", altContainer.users[0].user.username)
+
+        val empty = parseFollowers(json("""{"status":"ok"}"""))
+        assertTrue(empty.users.isEmpty())
+        assertEquals(0, empty.fanNum)
+    }
+
+    /**
+     * 插眼列表：GET /bbs/app/profile/bbs/comment/list?only_cy=1 的数据在顶层 result[]，
+     * 每项是评论结构，被插眼的帖子在 link 里；只保留 is_cy=1 且 link.id 有效的条目并按帖子去重。
+     */
+    @Test
+    fun parseCyFavLinks_readsTopLevelResultAndLastval() {
+        val page = parseCyFavLinks(
+            json(
+                """
+                {
+                  "status": "ok",
+                  "lastval": "1795770321.57",
+                  "total_page": 1,
+                  "result": [
+                    {
+                      "comment_id": 1038392370,
+                      "text": "CY",
+                      "create_at": 1798536659.88,
+                      "is_cy": 1,
+                      "root_comment_id": 1038392370,
+                      "link": {
+                        "id": 201345536,
+                        "title": "微信支付摇一摇怎么不早告诉我有这种福利",
+                        "link_tag": 27,
+                        "topic_id": 7214,
+                        "user": { "username": "能不能别创我" },
+                        "thumbs": ["https://x.com/t.jpeg"]
+                      }
+                    },
+                    {
+                      "comment_id": 1011320153,
+                      "text": "",
+                      "create_at": 1795770321.57,
+                      "is_cy": 1,
+                      "link": { "id": 201345536, "title": "重复帖子应去重" }
+                    },
+                    { "comment_id": 5, "text": "普通评论", "is_cy": 0, "link": { "id": 99 } },
+                    { "comment_id": 6, "text": "无帖子", "is_cy": 1 }
+                  ]
+                }
+                """.trimIndent()
+            )
+        )
+        assertEquals(1, page.items.size)
+        assertEquals("1795770321.57", page.lastval)
+        val item = page.items[0]
+        assertEquals(201345536L, item.link.linkId)
+        assertEquals("微信支付摇一摇怎么不早告诉我有这种福利", item.link.title)
+        assertEquals("CY", item.text)
+        assertEquals(1798536659L, item.cyAt)
+        assertEquals("能不能别创我", item.link.user.username)
+
+        val last = parseCyFavLinks(json("""{"status":"ok","result":[],"lastval":""}"""))
+        assertTrue(last.items.isEmpty())
+        assertEquals("", last.lastval)
+    }
 }

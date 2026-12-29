@@ -359,12 +359,39 @@ class XhhRepository(private val client: XhhClient, val session: SessionStore) {
         session.logoutLocal()
     }
 
+    /**
+     * 「我的插眼」列表（需要登录）。
+     * 插眼在服务端是一条 is_cy=1 的评论，列表走评论列表接口 only_cy=1；
+     * 必须显式带 userid；用 lastval 游标分页（首页不传），返回的 lastval 为空表示没有更多。
+     */
+    suspend fun cyFavLinks(lastval: String = "", limit: Int = 20): CyFavPage {
+        val params = mutableMapOf<String, Any?>(
+            "only_cy" to 1,
+            "filter_type" to 0,
+            "enable_new_style_collect" to 1,
+            // 实测必须显式带 userid（仅靠公共参数里的 heybox_id 会返回 invalid params）
+            "userid" to session.heyboxId,
+            "offset" to 0,
+            "limit" to limit,
+            "no_more" to "false",
+        )
+        if (lastval.isNotBlank()) params["lastval"] = lastval
+        val root = client.getRoot("/bbs/app/profile/bbs/comment/list", params)
+        return parseCyFavLinks(root)
+    }
+
     // ---------------- 关注与用户动态 ----------------
 
     /** 关注列表（匿名可读，数据在响应顶层：follow_list / follow_cnt）。userId 为空表示当前登录用户。 */
     suspend fun followingList(userId: String): FollowingResult {
         val params: Map<String, Any?> = if (userId.isBlank()) emptyMap() else mapOf("userid" to userId)
         return parseFollowing(client.getRoot("/bbs/app/profile/following/list", params))
+    }
+
+    /** 粉丝列表（数据在响应顶层；实测必须带 userid）。userId 为空表示当前登录用户。 */
+    suspend fun followersList(userId: String): FollowersResult {
+        val params: Map<String, Any?> = if (userId.isBlank()) emptyMap() else mapOf("userid" to userId)
+        return parseFollowers(client.getRoot("/bbs/app/profile/follower/list", params))
     }
 
     /**

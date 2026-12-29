@@ -132,7 +132,8 @@ fun ProfilePage(navigator: AppNavigator) {
                     TopAppBar(
                         title = "我的",
                         largeTitle = "我的",
-                        subtitle = if (profile == null) "登录后体验完整功能" else "已登录：${profile.username.ifBlank { "盒友" }}",
+                        // 已登录时不再显示「已登录：xxx」副标题（subtitle 为非空 String，传空串即不显示）
+                        subtitle = if (profile == null) "登录后体验完整功能" else "",
                     )
                 }
             }
@@ -237,7 +238,12 @@ fun ProfilePage(navigator: AppNavigator) {
                                     modifier = Modifier.weight(1f),
                                     onClick = { navigator.push(Screen.Following) },
                                 )
-                                StatItem(formatCount(data.fanNum), "粉丝", Modifier.weight(1f))
+                                StatItem(
+                                    value = formatCount(data.fanNum),
+                                    label = "粉丝",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { navigator.push(Screen.Followers) },
+                                )
                                 StatItem(formatCount(data.postLinkNum), "发帖", Modifier.weight(1f))
                                 StatItem(
                                     value = favCountText,

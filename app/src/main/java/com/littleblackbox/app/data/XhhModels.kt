@@ -14,8 +14,14 @@ data class UserBrief(
     val displayName: String get() = username.ifBlank { if (userId.isBlank()) "盒友" else "盒友 $userId" }
 }
 
-/** 社区（话题）。 */
-data class Topic(val topicId: Long, val name: String, val picUrl: String = "")
+/** 社区（话题）。[picUrl] 为横幅图（部分社区是纯色纹理底图，不是图标），图标展示统一用 [iconUrl]。 */
+data class Topic(
+    val topicId: Long,
+    val name: String,
+    val picUrl: String = "",
+    /** 方形小图标：优先 small_pic_url，缺失时回退 pic_url，避免把横幅纹理当图标显示成空白色块。 */
+    val iconUrl: String = "",
+)
 
 /**
  * 关联话题（hashtag）：发帖页可搜索/选择的话题标签（topic_selection/search 的 search_type=hashtag
@@ -222,6 +228,9 @@ data class FollowUser(
 /** 关注列表结果：关注的人 + 关注总数。 */
 data class FollowingResult(val users: List<FollowUser>, val followNum: Int = 0)
 
+/** 粉丝列表结果（结构与关注列表一致，复用 [FollowUser]）：粉丝 + 粉丝总数。 */
+data class FollowersResult(val users: List<FollowUser>, val fanNum: Int = 0)
+
 /** 用户动态（帖子）一页。 */
 data class UserEventsPage(val links: List<LinkItem>, val lastval: String = "")
 
@@ -240,6 +249,16 @@ data class FavFolderSummary(val folders: List<FavFolder> = emptyList(), val tota
 
 /** 收藏夹列表项（供「我的收藏」选择）。 */
 data class FavFolderLink(val link: LinkItem)
+
+/** 「插眼」过的帖子一条：[link] 为被插眼的帖子，[text] 为插眼留言（可为空），[cyAt] 为插眼时间（秒）。 */
+data class CyFavItem(
+    val link: LinkItem,
+    val text: String = "",
+    val cyAt: Long = 0L,
+)
+
+/** 插眼列表一页：items 为解析后的条目，lastval 为下一页游标（空表示没有更多）。 */
+data class CyFavPage(val items: List<CyFavItem>, val lastval: String = "")
 
 /** 收藏夹内帖子一页：links 为解析后的帖子，noMore 表示接口明确告知没有更多。 */
 data class FavLinksPage(val links: List<LinkItem>, val noMore: Boolean = false)

@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.littleblackbox.app.data.CyFavItem
 import com.littleblackbox.app.data.FavFolder
 import com.littleblackbox.app.data.Graph
 import com.littleblackbox.app.data.LinkItem
@@ -64,6 +65,9 @@ import com.littleblackbox.app.ui.components.needsLogin
 import com.littleblackbox.app.ui.components.rememberToaster
 import com.littleblackbox.app.ui.components.userMessage
 import com.littleblackbox.app.ui.rememberLoad
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
@@ -72,6 +76,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AddFolder
+import top.yukonga.miuix.kmp.icon.symbol.Bookmarked
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Folder
@@ -84,8 +89,9 @@ private data class FolderDialogState(val folder: FavFolder?)
 
 /**
  * 收藏页：
- * - 顶部只保留「内容」（全部收藏）与「收藏夹」（管理收藏夹）两个分段标签；
+ * - 顶部分段标签：「内容」（全部收藏）、「插眼」（我插眼过的帖子）、「收藏夹」（管理收藏夹）；
  * - 内容标签下展示新版大卡片（作者行 + 标题 + 摘要 + 图片拼图 + 话题/日期/互动数据）；
+ * - 插眼标签下复用同一卡片，并在卡片上方显示插眼时间与留言；
  * - 收藏夹标签下可新建 / 重命名收藏夹，点击收藏夹进入该收藏夹的独立页面（Screen.FavFolderLinks）；
  * - 卡片右上角「更多」可取消收藏；弹窗均位于 SubPageScaffold 内容作用域内，并统一渲染到根 Scaffold 的弹窗宿主。
  */
@@ -113,6 +119,19 @@ fun FavFoldersPage(navigator: AppNavigator) {
             PageResult(
                 items = items,
                 nextKey = if (hasMore) (offset + items.size).toString() else null,
+                hasMore = hasMore,
+            )
+        }
+    }
+
+    // 「插眼」列表：服务端按 lastval 游标分页，key 即上一页返回的 lastval（首页为 null）
+    val cyPager = remember(loggedIn) {
+        PagedList<CyFavItem>(keyOf = { it.link.linkId }) { key ->
+            val page = repo.cyFavLinks(lastval = key.orEmpty())
+            val hasMore = page.items.isNotEmpty() && page.lastval.isNotBlank() && page.lastval != key
+            PageResult(
+                items = page.items,
+                nextKey = if (hasMore) page.lastval else null,
                 hasMore = hasMore,
             )
         }
@@ -158,8 +177,9 @@ fun FavFoldersPage(navigator: AppNavigator) {
 
     fun refreshCurrent() {
         handle.retry()
-        // 仅「内容」标签持有收藏列表分页；「收藏夹」标签只刷新收藏夹列表本身（已由 handle.retry 触发）
+        // 「内容」「插眼」标签各自持有分页；「收藏夹」标签只刷新收藏夹列表本身（已由 handle.retry 触发）
         if (selectedIndex == 0) pagers[""]?.refresh(scope)
+        if (selectedIndex == 1) cyPager.refresh(scope)
     }
 
     val listPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp)
@@ -189,7 +209,7 @@ fun FavFoldersPage(navigator: AppNavigator) {
                     is LoadState.Error -> ErrorView(state.message, onRetry = { handle.retry() })
                     is LoadState.Ready -> {
                         val folders = state.data
-                        val safeIndex = selectedIndex.coerceIn(0, 1)
+                        val safeIndex = selectedIndex.coerceIn(0, 2)
                         Column(Modifier.fillMaxSize()) {
                             FavTabBar(
                                 selectedIndex = safeIndex,
@@ -202,6 +222,12 @@ fun FavFoldersPage(navigator: AppNavigator) {
                                         pager = pagerFor(""),
                                         navigator = navigator,
                                         emptyText = "还没有收藏的帖子\n遇到喜欢的内容记得点个收藏",
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = listPadding,
+                                    )
+                                    1 -> CyFavView(
+                                        pager = cyPager,
+                                        navigator = navigator,
                                         modifier = Modifier.fillMaxSize(),
                                         contentPadding = listPadding,
                                     )
@@ -280,7 +306,7 @@ fun FavFoldersPage(navigator: AppNavigator) {
     }
 }
 
-/** 顶部分段标签：统一 AppTabRow（固定只有「内容」与「收藏夹」两个标签）。 */
+/** 顶部分段标签：统一 AppTabRow（「内容」「插眼」「收藏夹」三个标签）。 */
 @Composable
 private fun FavTabBar(
     selectedIndex: Int,
@@ -288,7 +314,7 @@ private fun FavTabBar(
     modifier: Modifier = Modifier,
 ) {
     AppTabRow(
-        tabs = listOf("内容", "收藏夹"),
+        tabs = listOf("内容", "插眼", "收藏夹"),
         selectedTabIndex = selectedIndex,
         onTabSelected = onSelect,
         modifier = modifier
@@ -563,6 +589,98 @@ private fun FavLinksView(
             }
         }
     }
+}
+
+/**
+ * 「插眼」列表视图：下拉刷新 + 触底加载更多（lastval 游标）。
+ * 卡片复用 FavPostCard，上方附加一行「插眼于 时间 · 留言」；点击进入帖子详情。
+ * 插眼在服务端是一条评论，取消插眼没有独立接口（需删除对应评论），这里不提供移除操作。
+ */
+@Composable
+private fun CyFavView(
+    pager: PagedList<CyFavItem>,
+    navigator: AppNavigator,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
+    val colors = MiuixTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(pager) { pager.ensureLoaded(scope) }
+
+    Box(modifier) {
+        PullRefresh(
+            isRefreshing = pager.isRefreshing,
+            onRefresh = { pager.refresh(scope) },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            when {
+                pager.isLoading && pager.items.isEmpty() -> PullablePlaceholder(contentPadding = contentPadding) {
+                    LoadingView()
+                }
+                pager.error != null && pager.items.isEmpty() -> PullablePlaceholder(contentPadding = contentPadding) {
+                    ErrorView(pager.error.orEmpty(), onRetry = { pager.retry(scope) })
+                }
+                pager.items.isEmpty() -> PullablePlaceholder(contentPadding = contentPadding) {
+                    EmptyView("还没有插眼过的帖子\n在帖子评论区点「插眼」可以稍后再看")
+                }
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = contentPadding,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(pager.items, key = { it.link.linkId }) { item ->
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                MiuixIcon(
+                                    MiuixIcons.Symbol.Bookmarked,
+                                    null,
+                                    Modifier.size(15.dp),
+                                    colors.onBackgroundVariant,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = buildString {
+                                        append("插眼于 ")
+                                        append(formatCyTime(item.cyAt))
+                                        if (item.text.isNotBlank()) {
+                                            append(" · ")
+                                            append(item.text)
+                                        }
+                                    },
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = colors.onBackgroundVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            FavPostCard(
+                                link = item.link,
+                                onClick = { navigator.push(Screen.Post(item.link.linkId)) },
+                                onUserClick = {
+                                    if (item.link.user.userId.isNotBlank()) {
+                                        navigator.push(Screen.User(item.link.user.userId, item.link.user.username))
+                                    }
+                                },
+                                onTopicClick = { navigator.push(Screen.Topic(it.topicId, it.name)) },
+                            )
+                        }
+                    }
+                    item(key = "fav_cy_footer") { PagerFooter(pager) }
+                }
+            }
+        }
+    }
+}
+
+/** 插眼时间：只精确到分钟（列表场景不需要秒）。 */
+private fun formatCyTime(seconds: Long): String {
+    if (seconds <= 0L) return "未知时间"
+    val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+    return sdf.format(Date(seconds * 1000L))
 }
 
 /** 收藏夹内的帖子列表（需要登录；由收藏页「收藏夹」标签点击某个收藏夹进入）。 */

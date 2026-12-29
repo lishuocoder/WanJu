@@ -17,6 +17,7 @@ class ScreenEncodingTest {
         Screen.User("u:1", ""),
         Screen.AllCategories,
         Screen.Following,
+        Screen.Followers,
         Screen.FavFolders,
         Screen.FavFolderLinks("folder_1", "我的收藏: 游戏 / 测试"),
         Screen.Publish(),

@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,7 @@ import com.littleblackbox.app.ui.pages.AllCategoriesPage
 import com.littleblackbox.app.ui.pages.DraftsPage
 import com.littleblackbox.app.ui.pages.FavFolderLinksPage
 import com.littleblackbox.app.ui.pages.FavFoldersPage
+import com.littleblackbox.app.ui.pages.FollowersPage
 import com.littleblackbox.app.ui.pages.FollowingPage
 import com.littleblackbox.app.ui.pages.HistoryPage
 import com.littleblackbox.app.ui.pages.HomePage
@@ -119,6 +121,8 @@ private const val NAV_EXIT_DURATION_MILLIS = 260
 
 /** 主 Tab 切换动画时长：方向性平移 + 淡入淡出。 */
 private const val TAB_TRANSITION_DURATION_MILLIS = 260
+/** 首页 Tab 判定双击的时间窗口（毫秒）。 */
+private const val HOME_TAB_DOUBLE_TAP_MILLIS = 500L
 
 /** 主 Tab 切换的平移幅度：页面宽度的 1/4，避免整页横移太生硬。 */
 private const val TAB_SLIDE_FRACTION = 4
@@ -162,6 +166,23 @@ fun AppRoot() {
         AppNavigator(backStack, clearStackOnPush = true, transitions = navTransitions)
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // 首页 Tab 再次点击：单击回到顶部，500ms 内连点两次则回到顶部并刷新信息流。
+    // 用一个自增的「指令序号」传给 HomePage，由它在 LaunchedEffect 里响应（0 表示尚无指令）。
+    var homeReselectTick by remember { mutableIntStateOf(0) }
+    var homeReselectRefresh by remember { mutableStateOf(false) }
+    var lastHomeTapAt by remember { mutableLongStateOf(0L) }
+    fun onTabSelected(index: Int) {
+        if (index == 0 && tab == 0) {
+            val now = System.currentTimeMillis()
+            val doubleTap = now - lastHomeTapAt <= HOME_TAB_DOUBLE_TAP_MILLIS
+            lastHomeTapAt = if (doubleTap) 0L else now
+            homeReselectRefresh = doubleTap
+            homeReselectTick += 1
+        } else {
+            lastHomeTapAt = 0L
+        }
+        tab = index
+    }
     // 首页信息流分页状态提升到根节点：切换 Tab、返回或折叠 / 展开切换平行窗口时都不会重新加载
     val homePager = remember { createHomePager(repo) }
 
@@ -215,7 +236,9 @@ fun AppRoot() {
                 Box(Modifier.width(leftWidth).fillMaxHeight()) {
                     MainTabs(
                         selectedTab = tab,
-                        onSelectTab = { tab = it },
+                        onSelectTab = { onTabSelected(it) },
+                        homeReselectTick = homeReselectTick,
+                        homeReselectRefresh = homeReselectRefresh,
                         navigator = if (parallel) listNavigator else navigator,
                         ui = ui,
                         homePager = homePager,
@@ -399,6 +422,7 @@ private fun DetailSlot(entry: DetailSlotEntry, navigator: AppNavigator) {
             is Screen.User -> UserProfilePage(screen.userId, screen.fallbackName, navigator)
             Screen.AllCategories -> AllCategoriesPage(navigator)
             Screen.Following -> FollowingPage(navigator)
+            Screen.Followers -> FollowersPage(navigator)
             Screen.FavFolders -> FavFoldersPage(navigator)
             is Screen.FavFolderLinks -> FavFolderLinksPage(screen.folderId, screen.name, navigator)
             is Screen.Publish -> PublishPage(navigator, editLinkId = screen.editLinkId, asDraft = screen.asDraft)
@@ -457,6 +481,8 @@ private fun MainTabs(
     navigator: AppNavigator,
     ui: UiSettings,
     homePager: PagedList<LinkItem>,
+    homeReselectTick: Int = 0,
+    homeReselectRefresh: Boolean = false,
 ) {
     val saveableStateHolder = rememberSaveableStateHolder()
     val colors = MiuixTheme.colorScheme
@@ -528,7 +554,12 @@ private fun MainTabs(
                     // 每个 Tab 的页内状态（滚动位置、搜索输入等）照旧由 SaveableStateHolder 保存
                     saveableStateHolder.SaveableStateProvider(tabIndex) {
                         when (tabIndex) {
-                            0 -> HomePage(homePager, navigator)
+                            0 -> HomePage(
+                                pager = homePager,
+                                navigator = navigator,
+                                reselectTick = homeReselectTick,
+                                reselectRefresh = homeReselectRefresh,
+                            )
                             1 -> HotPage(navigator)
                             2 -> SearchPage(navigator)
                             else -> ProfilePage(navigator)

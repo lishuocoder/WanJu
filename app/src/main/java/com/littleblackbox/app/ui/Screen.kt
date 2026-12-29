@@ -16,6 +16,8 @@ sealed interface Screen {
     data class User(val userId: String, val fallbackName: String = "") : Screen
     data object AllCategories : Screen
     data object Following : Screen
+    /** 粉丝列表（我的页点击「粉丝」进入）。 */
+    data object Followers : Screen
     data object FavFolders : Screen
     data class FavFolderLinks(val folderId: String, val name: String) : Screen
     /**
@@ -131,6 +133,7 @@ internal fun Screen.encodeToString(): String = when (this) {
     is Screen.User -> "user${FIELD_SEP}$userId${FIELD_SEP}$fallbackName"
     Screen.AllCategories -> "all_categories"
     Screen.Following -> "following"
+    Screen.Followers -> "followers"
     Screen.FavFolders -> "fav_folders"
     is Screen.FavFolderLinks -> "fav_folder_links${FIELD_SEP}$folderId${FIELD_SEP}$name"
     is Screen.Publish -> "publish${FIELD_SEP}${editLinkId ?: ""}" + if (asDraft) "${FIELD_SEP}1" else ""
@@ -152,6 +155,7 @@ internal fun decodeScreen(raw: String): Screen? {
         "user" -> parts.getOrNull(1)?.let { Screen.User(it, parts.getOrElse(2) { "" }) }
         "all_categories" -> Screen.AllCategories
         "following" -> Screen.Following
+        "followers" -> Screen.Followers
         "fav_folders" -> Screen.FavFolders
         "fav_folder_links" -> parts.getOrNull(1)?.let {
             Screen.FavFolderLinks(it, parts.getOrElse(2) { "" })

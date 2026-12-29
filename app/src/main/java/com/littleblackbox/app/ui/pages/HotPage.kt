@@ -42,7 +42,7 @@ import com.littleblackbox.app.ui.components.rememberHideHeaderState
 import com.littleblackbox.app.ui.rememberLoad
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
@@ -69,7 +69,10 @@ fun HotPage(navigator: AppNavigator) {
         topBar = {
             if (showTopBar) {
                 Box(Modifier.fillMaxWidth().collapsibleHeader(hideState)) {
-                    SmallTopAppBar(title = "热榜")
+                    TopAppBar(
+                            title = "热榜",
+                            largeTitle = "热榜",
+                        )
                 }
             }
         },
@@ -152,7 +155,7 @@ private fun HotTopicCard(rank: Int, item: HotTopic, onClick: () -> Unit) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.width(28.dp),
             )
-            TopicIconTile(url = item.topic.picUrl, name = item.topic.name, size = 42.dp, cornerRadius = 11.dp)
+            TopicIconTile(url = item.topic.iconUrl, name = item.topic.name, size = 42.dp, cornerRadius = 11.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
