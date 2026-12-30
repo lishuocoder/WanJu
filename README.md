@@ -55,7 +55,7 @@
 
 - Kotlin 2.5.0 / AGP 9.5.3 / Gradle 9.9.4，`compileSdk 37`（minor 2）、`minSdk 24`
 - Compose Multiplatform 1.13.0
-- 沉浸式状态栏：`MainActivity` 调用 `enableEdgeToEdge()`；可折叠顶栏（`collapsibleHeader`）收起时高度归 0，内容绘制到透明状态栏下方；`AppRoot` 根布局顶部叠一层自上而下的渐变遮罩（高度 = 状态栏高度 + 24dp 渐隐：状态栏内为不透明页面底色、向下渐变到透明，与底部悬浮导航栏的自下而上渐变呼应；`StatusBarScrimController` 供评论编辑遮罩、全屏图片 / 视频临时隐藏它）；各页 `Scaffold` 使用 `nonTopWindowInsets()` 不再给状态栏留 top inset，固定顶栏 / 搜索栏用 `statusBarsPadding()` 自行避让；`AppTheme` 通过 `WindowCompat.getInsetsController` 按当前主题动态设置状态栏 / 导航栏图标明暗（`themes.xml` 不再写死浅色图标），全屏视频用 `ForceStatusBarIcons(false)` 强制白图标
+- 沉浸式状态栏：`MainActivity` 调用 `enableEdgeToEdge()`；可折叠顶栏（`collapsibleHeader`）收起时高度归 0，内容绘制到透明状态栏下方；`AppRoot` 根布局顶部叠一层**从屏幕最顶端开始**的自上而下渐变遮罩（高度 = 状态栏高度 + 24dp：顶部为不透明页面底色、向下连续渐变到透明，与底部悬浮导航栏的自下而上渐变镜像呼应；`StatusBarScrimController` 供评论编辑遮罩、全屏图片 / 视频临时隐藏它）；各页 `Scaffold` 使用 `nonTopWindowInsets()` 不再给状态栏留 top inset，固定顶栏 / 搜索栏用 `statusBarsPadding()` 自行避让；`AppTheme` 通过 `WindowCompat.getInsetsController` 按当前主题动态设置状态栏 / 导航栏图标明暗（`themes.xml` 不再写死浅色图标），全屏视频用 `ForceStatusBarIcons(false)` 强制白图标
 - [miuix](https://github.com/compose-miuix-ui/miuix) `0.9.5-rc06`：`miuix-ui`、`miuix-preference`、`miuix-icons-symbol`
 - OkHttp 5 + kotlinx-serialization-json（网络与解析，手写解析层，不依赖业务 SDK）
 - Coil 3（图片加载，含 `coil-gif`：Android 9+ 使用系统 `AnimatedImageDecoder`、低版本回退 `GifDecoder`，支持 GIF / 动态 WebP 动图）、zxing core（二维码生成）、Haze 2.3.0（`dev.chrisbanes.haze:haze` + `haze-blur`，仅用于底部导航栏的磨砂背景模糊；顶部状态栏为纯渐变遮罩，不再使用模糊）
@@ -184,7 +184,7 @@ app/src/main/java/com/littleblackbox/app/
 - GET 响应缓存在请求失败时回退，不区分接口新鲜度（最长 7 天），写操作不缓存也不回退；缓存读写、Cookie 加密与明文迁移、回退栈恢复、`TextFieldState` 新输入框、图片查看器主题底色与无障碍描述（头像 / 封面 / 九宫格 / 勋章）均只经过编译、单测与代码走查，**未在真机上实测**；
 - 推荐流为非确定性接口，下拉刷新后内容会变化属正常现象；
 - 表情包查表按网页端规则做了多键兼容（`[cube_xxx]`、`[xxx]`、`分组_code`、图片名等），但表情接口字段与图片域名（`imgheybox.max-c.com` / `cdn.max-c.com`）**未在真机上逐一核对**；未命中或接口失败时回退为纯文字，不会崩溃；
-- 自研下拉刷新与沉浸式状态栏已通过编译、单测与**真机实测**（浅色 / 深色下首页、热榜、搜索、我的、帖子详情、二级页的顶栏收起与状态栏磨砂遮罩，评论编辑遮罩 / 图片预览 / 全屏视频覆盖状态栏，关闭「显示顶栏」后的页面顶部避让，首页分类行随列表滚动与回滚、下拉刷新、滚动中点击分类入口）：顶部状态栏现为自上而下渐变遮罩（不再使用 Haze 模糊，底部导航栏的磨砂模糊保留），已在折叠屏展开（2364×1672）与竖屏单栏下截图核对滚动时内容在状态栏下方柔和淡出；**平行窗口分割线拖动调宽已在折叠屏展开状态下真机实测**（向右拖动后左栏变宽、右侧详情区相应收窄，拖动时高亮主题色）；**全屏视频覆盖层的白色状态栏图标未在真机截图核对**；下拉回弹手感与悬浮模式位置以真机实际操作感受为准；
+- 自研下拉刷新与沉浸式状态栏已通过编译、单测与**真机实测**（浅色 / 深色下首页、热榜、搜索、我的、帖子详情、二级页的顶栏收起与状态栏磨砂遮罩，评论编辑遮罩 / 图片预览 / 全屏视频覆盖状态栏，关闭「显示顶栏」后的页面顶部避让，首页分类行随列表滚动与回滚、下拉刷新、滚动中点击分类入口）：顶部状态栏现为从屏幕最顶端开始的自上而下渐变遮罩（不再使用 Haze 模糊，底部导航栏的磨砂模糊保留），已在折叠屏展开（2364×1672）与竖屏单栏下截图核对滚动时内容在状态栏下方柔和淡出；**平行窗口分割线拖动调宽已在折叠屏展开状态下真机实测**（向右拖动后左栏变宽、右侧详情区相应收窄，拖动时高亮主题色）；**全屏视频覆盖层的白色状态栏图标未在真机截图核对**；下拉回弹手感与悬浮模式位置以真机实际操作感受为准；
 - 二级页面覆盖层曾因在 `pointerInput` 中消费全部触摸事件，导致子级滚动组件（帖子详情等列表）在慢速起手时被判「手势被他人消费」而滑不动；现已改为只占位、不消费事件（防止触摸穿透到下层 Tab）。该修复依据 Compose 1.13 手势分发源码分析，**未在真机上实测**；
 - 首页悬浮工具栏 / 悬浮按钮 / 导航角标 / FPS 监视器默认关闭，需在「我的 → 设置 → 界面布局」中手动开启；其中导航角标目前仅加在「首页」标签上；
 - 图片保存到相册：Android 10+ 通过 MediaStore 写入 `Pictures/玩聚`（无需权限），Android 9 及以下写公共 `Pictures/玩聚` 目录并申请 `WRITE_EXTERNAL_STORAGE`（Manifest 已限制 `maxSdkVersion=28`）；**未在真机上实测保存结果与相册可见性**；

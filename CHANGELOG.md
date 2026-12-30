@@ -14,7 +14,7 @@
 
 ### 调整
 
-- **顶部状态栏改为自上而下渐变遮罩**：去掉根布局顶部的 Haze 磨砂遮罩（删除状态栏用的 `hazeSource` / `hazeBlur` / `rememberStatusBarScrimStyle`），改为状态栏高度内为不透明页面底色、向下多延伸 24dp 渐隐到透明的竖向渐变（与底部悬浮导航栏的自下而上渐变呼应）；显隐仍由 `StatusBarScrimController` 控制（全屏视频、评论编辑遮罩、图片预览临时隐藏），底部导航栏的磨砂模糊保持不变
+- **顶部状态栏改为自上而下渐变遮罩**：去掉根布局顶部的 Haze 磨砂遮罩（删除状态栏用的 `hazeSource` / `hazeBlur` / `rememberStatusBarScrimStyle`），改为从屏幕最顶端开始渐变的竖向渐变遮罩（高度 = 状态栏高度 + 24dp：顶部为不透明页面底色、向下连续渐变到透明，与底部悬浮导航栏的自下而上渐变镜像呼应）；显隐仍由 `StatusBarScrimController` 控制（全屏视频、评论编辑遮罩、图片预览临时隐藏），底部导航栏的磨砂模糊保持不变
 - **折叠屏 / 平板横屏的平行窗口分割线可拖动调宽**：左右两栏中间由固定的 1dp 分割线改为 16dp 宽触摸区域（1dp 分割线 + 竖向把手，拖动时高亮为主题色），左右拖动实时调整左栏宽度（`parallelLeftWidth` / `parallelLeftWidthRange`：左栏 260dp ~ 窗口宽度 − 300dp，默认仍为 40% 并夹在 320~420dp），宽度用 `rememberSaveable` 保存
 
 ### 测试

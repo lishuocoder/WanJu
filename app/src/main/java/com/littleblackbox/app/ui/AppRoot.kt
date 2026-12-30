@@ -147,7 +147,7 @@ private fun rememberParallelWindowEnabled(): Boolean {
     return config.smallestScreenWidthDp >= 580 && config.screenWidthDp > config.screenHeightDp
 }
 
-/** 顶部状态栏渐变遮罩在状态栏高度之外向下延伸的渐隐高度。 */
+/** 顶部渐变遮罩在状态栏高度之外向下延伸的渐隐高度（遮罩从屏幕最顶端开始渐变到透明）。 */
 private val STATUS_BAR_GRADIENT_EXTRA = 24.dp
 
 /** 平行窗口左右分栏可拖动的最小宽度：左栏 / 右栏各保留的最小宽度。 */
@@ -184,7 +184,7 @@ internal fun parallelLeftWidthRange(totalWidth: Dp): ClosedRange<Dp> {
  * - 启动时若本地存在登录 Cookie，则静默恢复账号资料；
  * - 顶栏 / 底部导航栏（普通或悬浮）/ 导航角标 / FPS 监视器由「设置 → 界面布局」控制；
  *   两种底部导航栏都使用半透明磨砂背景（Haze 背景模糊），内容从导航栏下方穿过；
- *   顶部状态栏为「页面底色 → 透明」的竖向渐变遮罩（与底部悬浮导航栏的上渐变呼应）；
+ *   顶部状态栏为从屏幕顶端开始的「页面底色 → 透明」竖向渐变遮罩（与底部悬浮导航栏的上渐变镜像呼应）；
  *   折叠屏 / 平板横屏的平行窗口中间有可拖动的分割线，可左右拖动调整两栏宽度。
  */
 @Composable
@@ -315,11 +315,10 @@ fun AppRoot() {
             }
             }
 
-            // 顶部状态栏渐变遮罩：状态栏高度内为页面底色，向下多延伸一小段渐隐到透明，
-            // 让滚到状态栏下方的内容柔和淡出（与底部悬浮导航栏的上渐变呼应）；不拦截触摸
+            // 顶部状态栏渐变遮罩：从屏幕最顶端开始，页面底色向下逐渐淡出到透明
+            // （与底部悬浮导航栏「透明 → 页面底色」的自下而上渐变镜像呼应）；不拦截触摸
             if (statusBarTop > 0.dp && scrimController.visible) {
                 val scrimHeight = statusBarTop + STATUS_BAR_GRADIENT_EXTRA
-                val solidStop = (statusBarTop / scrimHeight).coerceIn(0f, 1f)
                 val surface = MiuixTheme.colorScheme.surface
                 Box(
                     Modifier
@@ -329,7 +328,7 @@ fun AppRoot() {
                         .background(
                             Brush.verticalGradient(
                                 0f to surface,
-                                solidStop to surface,
+                                0.5f to surface.copy(alpha = 0.72f),
                                 1f to Color.Transparent,
                             ),
                         )
