@@ -71,7 +71,7 @@ private const val DEFAULT_ARTICLE_PARAGRAPH_DP = 20
  * - 阅读体验（正文排版）：字体大小（14~26 sp，每格 1）、行高（1.20~2.40 ×，每格 0.10）、
  *   段间距（8~40 dp，每格 2），滑动时实时预览数值、松手后保存，仅作用于帖子正文；
  * - 账号：登录（支持手机验证码与扫码）、清除本地登录信息；
- * - 关于：版本与免责声明。
+ * - 关于：版本、启动时自动检查更新（开关）、更新日志与免责声明。
  */
 @Composable
 fun SettingsPage(navigator: AppNavigator) {
@@ -400,6 +400,19 @@ fun SettingsPage(navigator: AppNavigator) {
                             ArrowPreference(
                                 title = "版本",
                                 summary = "${BuildConfig.VERSION_NAME} · 玩聚，基于 miuix 的第三方小黑盒社区客户端",
+                            )
+                            ItemDivider()
+                            SwitchPreference(
+                                checked = s.autoCheckUpdate,
+                                onCheckedChange = { v -> uiStore.update { it.copy(autoCheckUpdate = v) } },
+                                title = "启动时自动检查更新",
+                                summary = "打开应用时自动检查 GitHub 最新版本，有新版本弹窗提示；关闭后仍可在「我的」页手动检查",
+                            )
+                            ItemDivider()
+                            ArrowPreference(
+                                title = "更新日志",
+                                summary = "查看当前版本与历史版本的更新内容",
+                                onClick = { navigator.push(Screen.Changelog) },
                             )
                             ItemDivider()
                             ArrowPreference(

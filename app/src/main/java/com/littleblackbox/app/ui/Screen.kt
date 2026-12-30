@@ -35,6 +35,8 @@ sealed interface Screen {
     data object History : Screen
     /** 服务端草稿箱（图文帖草稿，可继续编辑、发布或删除）。 */
     data object Drafts : Screen
+    /** 更新日志（读取打包在 assets 里的 CHANGELOG.md）。 */
+    data object Changelog : Screen
 }
 
 /**
@@ -145,6 +147,7 @@ internal fun Screen.encodeToString(): String = when (this) {
     Screen.Messages -> "messages"
     Screen.History -> "history"
     Screen.Drafts -> "drafts"
+    Screen.Changelog -> "changelog"
 }
 
 /** [encodeToString] 的逆操作；无法识别时返回 null（恢复时直接跳过，不让旧数据导致崩溃）。 */
@@ -175,6 +178,7 @@ internal fun decodeScreen(raw: String): Screen? {
         "messages" -> Screen.Messages
         "history" -> Screen.History
         "drafts" -> Screen.Drafts
+        "changelog" -> Screen.Changelog
         else -> null
     }
 }

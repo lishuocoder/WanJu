@@ -15,6 +15,18 @@ val releaseKeystoreProps = Properties().apply {
     }
 }
 
+// 把根目录的 CHANGELOG.md 同步到 assets：应用内「更新日志」页直接读取打包进去的这份文件。
+// 同步产物 app/src/main/assets/CHANGELOG.md 一并入库；单测 ChangelogTest 会校验它与根目录一致。
+val syncChangelogAssets by tasks.registering(Copy::class) {
+    from(rootProject.file("CHANGELOG.md"))
+    into(layout.projectDirectory.dir("src/main/assets"))
+    rename { "CHANGELOG.md" }
+}
+
+tasks.named("preBuild") {
+    dependsOn(syncChangelogAssets)
+}
+
 android {
     namespace = "com.littleblackbox.app"
     compileSdk {
@@ -28,8 +40,8 @@ android {
         applicationId = "com.littleblackbox.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.1.3"
+        versionCode = 6
+        versionName = "1.1.4"
     }
 
     signingConfigs {
@@ -55,6 +67,9 @@ android {
     }
 
     compileOptions {
+        // 核心库脱糖：minSdk 24，而浏览历史 / 粉丝列表用了 java.time（API 26+），
+        // 不脱糖的话 Android 7.0 / 7.1 上会 NoClassDefFoundError
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -97,5 +112,8 @@ dependencies {
     implementation(libs.haze.core)
     implementation(libs.haze.blur)
 
-    testImplementation("junit:junit:4.13.2")
+    // 核心库脱糖（java.time 等 API 26+ 接口在 minSdk 24 上可用）
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
+
+    testImplementation(libs.junit)
 }

@@ -50,4 +50,38 @@ class UpdateCheckerTest {
         assertTrue(compareVersions("1.1.0-beta", "1.1.0") < 0)
         assertTrue(compareVersions("1.1.0-rc.2", "1.1.0-rc.10") < 0)
     }
+
+    @Test
+    fun `release notes summary strips markdown and version heading`() {
+        val summary = releaseNotesSummary(
+            """
+            # 玩聚 v1.1.3
+
+            ## [1.1.3] - 2026-12-30
+
+            ### 新增功能
+
+            - **举报帖子**：详情页新增举报按钮，读取 `/bbs/app/api/get/forbid_reason`
+
+            ---
+            """.trimIndent(),
+        )
+
+        assertEquals(
+            "新增功能\n· 举报帖子：详情页新增举报按钮，读取 /bbs/app/api/get/forbid_reason",
+            summary,
+        )
+    }
+
+    @Test
+    fun `release notes summary truncates long text`() {
+        val summary = releaseNotesSummary("- " + "测".repeat(300), maxLength = 20)
+        assertEquals(21, summary.length)
+        assertTrue(summary.endsWith("…"))
+    }
+
+    @Test
+    fun `release notes summary handles blank body`() {
+        assertEquals("", releaseNotesSummary("   \n\n"))
+    }
 }

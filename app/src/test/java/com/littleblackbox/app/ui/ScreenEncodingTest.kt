@@ -30,6 +30,7 @@ class ScreenEncodingTest {
         Screen.Messages,
         Screen.History,
         Screen.Drafts,
+        Screen.Changelog,
     )
 
     @Test

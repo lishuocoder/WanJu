@@ -32,6 +32,7 @@ import com.littleblackbox.app.ui.LoadState
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.EmptyView
 import com.littleblackbox.app.ui.components.ErrorView
+import com.littleblackbox.app.ui.components.LargeTitleTopAppBar
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.SkeletonFeedList
@@ -42,7 +43,6 @@ import com.littleblackbox.app.ui.components.rememberHideHeaderState
 import com.littleblackbox.app.ui.rememberLoad
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
@@ -69,10 +69,7 @@ fun HotPage(navigator: AppNavigator) {
         topBar = {
             if (showTopBar) {
                 Box(Modifier.fillMaxWidth().collapsibleHeader(hideState)) {
-                    TopAppBar(
-                            title = "热榜",
-                            largeTitle = "热榜",
-                        )
+                    LargeTitleTopAppBar(title = "热榜", subtitle = "")
                 }
             }
         },

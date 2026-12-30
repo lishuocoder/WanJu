@@ -63,6 +63,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -71,16 +72,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.littleblackbox.app.BuildConfig
+import com.littleblackbox.app.data.AppRelease
 import com.littleblackbox.app.data.Graph
 import com.littleblackbox.app.data.LinkItem
 import com.littleblackbox.app.data.RiskNoticeStore
 import com.littleblackbox.app.data.UiSettings
+import com.littleblackbox.app.data.UpdateChecker
+import com.littleblackbox.app.data.compareVersions
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
 import com.littleblackbox.app.ui.components.LocalStatusBarScrimController
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.RiskNoticeDialog
 import com.littleblackbox.app.ui.components.StatusBarScrimController
+import com.littleblackbox.app.ui.components.UpdateAvailableDialog
+import com.littleblackbox.app.ui.components.rememberToaster
 import com.littleblackbox.app.ui.pages.AllCategoriesPage
+import com.littleblackbox.app.ui.pages.ChangelogPage
 import com.littleblackbox.app.ui.pages.DraftsPage
 import com.littleblackbox.app.ui.pages.FavFolderLinksPage
 import com.littleblackbox.app.ui.pages.FavFoldersPage
@@ -107,6 +114,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
+import kotlinx.coroutines.CancellationException
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
@@ -195,6 +203,8 @@ fun AppRoot() {
     val session = Graph.session
     val repo = Graph.repo
     val ui = Graph.ui.state
+    val uriHandler = LocalUriHandler.current
+    val toast = rememberToaster()
     val backStack = rememberSaveable(saver = ScreenStackSaver) { mutableStateListOf<Screen>() }
     // 切换动画状态：单栏导航器与平行窗口左侧列表导航器挂在同一个回退栈上，共享同一份动画状态
     val navTransitions = remember(backStack) { NavTransitions() }
@@ -232,10 +242,27 @@ fun AppRoot() {
         RiskNoticeStore.versionKey(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong())
     }
     var showRiskNotice by remember { mutableStateOf(Graph.riskNotice.shouldShow(riskNoticeVersionKey)) }
+    // 启动时自动检查更新（设置 → 关于 可关闭）：静默请求 GitHub 最新正式版，有比当前版本新的才弹窗；
+    // 无新版本或网络失败都静默忽略。挂在根组合的 LaunchedEffect 里，每次进入应用只检查一次，切换 Tab / 返回不重复触发
+    var autoUpdateRelease by remember { mutableStateOf<AppRelease?>(null) }
 
     LaunchedEffect(Unit) {
         if (session.hasCookie("user_pkey")) {
             runCatching { repo.restoreLogin() }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!Graph.ui.state.autoCheckUpdate) return@LaunchedEffect
+        val release = try {
+            UpdateChecker.latestRelease()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (release != null && compareVersions(BuildConfig.VERSION_NAME, release.versionName) < 0) {
+            autoUpdateRelease = release
         }
     }
 
@@ -361,6 +388,22 @@ fun AppRoot() {
                     onConfirm = {
                         Graph.riskNotice.markShown(riskNoticeVersionKey)
                         showRiskNotice = false
+                    },
+                )
+            }
+
+            // 启动时自动检查到新版本：等「风控使用提醒」确认后再弹，避免两个弹窗叠在一起
+            val autoUpdate = autoUpdateRelease
+            if (autoUpdate != null && !showRiskNotice) {
+                UpdateAvailableDialog(
+                    release = autoUpdate,
+                    currentVersion = BuildConfig.VERSION_NAME,
+                    onDismiss = { autoUpdateRelease = null },
+                    onDownload = {
+                        autoUpdateRelease = null
+                        if (runCatching { uriHandler.openUri(UpdateChecker.RELEASES_URL) }.isFailure) {
+                            toast("没有可用的浏览器，无法打开链接")
+                        }
                     },
                 )
             }
@@ -497,6 +540,7 @@ private fun DetailSlot(entry: DetailSlotEntry, navigator: AppNavigator) {
             Screen.Messages -> MessagesPage(navigator)
             Screen.History -> HistoryPage(navigator)
             Screen.Drafts -> DraftsPage(navigator)
+            Screen.Changelog -> ChangelogPage(navigator)
         }
     }
 }

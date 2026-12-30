@@ -51,7 +51,7 @@ fun VideoPlayerOverlay(url: String, onDismiss: () -> Unit) {
     var failed by remember(url) { mutableStateOf(false) }
     var errorText by remember(url) { mutableStateOf("") }
     BackHandler(onBack = onDismiss)
-    // 全屏黑底播放：临时隐藏根布局顶部的状态栏磨砂遮罩，并把状态栏图标强制为白色（浅色主题下也清晰可见）
+    // 全屏黑底播放：临时隐藏根布局顶部的状态栏渐变遮罩，并把状态栏图标强制为白色（浅色主题下也清晰可见）
     val scrimController = LocalStatusBarScrimController.current
     DisposableEffect(scrimController) {
         scrimController.suppress()

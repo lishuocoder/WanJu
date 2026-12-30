@@ -1,5 +1,23 @@
 # 更新日志
 
+## [1.1.4] - 2026-12-30
+
+### 新增功能
+
+- **应用内更新日志页**：新增 `Screen.Changelog` 路由与 `ChangelogPage`，直接在应用里查看更新日志（最新版本在最上面、当前安装版本标「当前版本」）；构建时由 Gradle 任务 `syncChangelogAssets` 把根目录 `CHANGELOG.md` 同步为 `app/src/main/assets/CHANGELOG.md` 并打包进 APK，`Changelog.load` 读取后由 `parseChangelog` / `parseChangelogSpans` 解析为版本标题、小节、列表（含缩进子项与续行）、引用块与段落，行内支持 `**加粗**`、反引号形式的行内代码（等宽字体 + 底色）与 `[文字](链接)`（高亮主题色、只显示文字）；入口：「我的」页 GitHub 仓库卡片新增「更新日志」，设置页「关于」分区新增「更新日志」
+- **消息中心入口移到首页 / 「我的」页顶栏右上角**：两个页面的可折叠顶栏在**大标题同一行的最右侧**新增小信封图标（`MiuixIcons.Symbol.Email`，与大标题垂直居中对齐，随顶栏一起收起），点击进入消息中心；「我的」页功能卡片里的「消息中心」条目已移除，仅在设置里关闭「显示顶栏」时保留作为兜底入口
+- **主 Tab 大标题顶栏改为自绘的 `LargeTitleTopAppBar`（首页 / 「我的」/ 热榜统一）**：不再套 miuix `TopAppBar`——它的大标题模式会在标题上方固定预留 52dp 的「折叠后小标题」行（`CollapsedHeight`），而本应用顶栏是整块上滑收起、从不折叠成小标题，那行永远空着，标题上方凭空多出一大片空白（真机量得状态栏下沿到标题字形约 61dp），且 `actions` 槽位也固定在这 52dp 行内难以与大标题对齐；现按 miuix 大标题的字号（`title1`）、颜色（`onSurface`）与左右内边距（标题 26dp / 操作区 16dp）直接排版：状态栏下沿只留 8dp 就开始画标题，副标题紧随其后，大标题与右侧操作区（`MessageCenterIconButton`，44dp 点击区用零高度占位修饰符上下溢出、不撑高标题行）在同一个 `Row` 里垂直居中，系统字体缩放时仍保持对齐；滚动收起 / 恢复、底部内容避让与原先一致
+- **启动时自动检查更新**：进入应用时静默请求 GitHub 最新正式版（`UpdateChecker.latestRelease`，跳过 draft / prerelease），用 `compareVersions` 与 `BuildConfig.VERSION_NAME` 比较，只有远端更新时才弹窗提示；无新版本或网络失败都静默忽略，每次启动只检查一次（切换 Tab / 返回不重复弹，点「稍后再说」后本次运行不再出现）；若同时触发「风控使用提醒」，更新弹窗等其确认后再弹，避免两个弹窗叠在一起。弹窗 `UpdateAvailableDialog` 由启动检查与「我的」页手动检查共用（标题「发现新版本」、当前 / 最新版本号与更新说明摘要、「稍后再说」/「前往下载」打开 GitHub Releases 页）；更新说明经 `releaseNotesSummary` 清洗为纯文本摘要（去掉版本号标题行与 `**加粗**` / 反引号 / 链接等 Markdown 标记，列表项转为 `· ` 前缀，超过 160 字截断并追加 `…`）。设置 → 关于 新增「启动时自动检查更新」开关（`UiSettings.autoCheckUpdate`，默认开启）
+
+### 修复
+
+- **Android 7.0 / 7.1（API 24 / 25）打开「浏览历史」「粉丝列表」会崩溃**：这两处用了 `java.time`（API 26 才引入），但 `minSdk = 24` 且未开启 core library desugaring，低版本会抛 `NoClassDefFoundError`；现已在 `app/build.gradle.kts` 开启 `isCoreLibraryDesugaringEnabled` 并引入 `com.android.tools:desugar_jdk_libs`（版本目录新增 `desugar-jdk-libs`，`junit` 也移入版本目录）；同时清理 Lint 报错：`themes.xml` 的 `windowLayoutInDisplayCutoutMode` 标注 `tools:targetApi="27"`、删除未使用的 `colors.xml`（`ic_launcher_background` 颜色，图标实际引用的是同名 drawable）、修正代码注释里残留的「顶部磨砂遮罩」旧措辞（现为自上而下渐变遮罩）。`app:lintDebug` 从 22 error / 32 warning 降为 0 error / 27 warning（剩余为 `UseKtx` 风格建议与依赖新版本提示）
+- **未登录「我的」页登录按钮被链接卡片挡住**：未登录分支原为固定高度 `Column` + 登录面板 `weight(1f)`，GitHub 仓库卡片新增「更新日志」一行后整体变高，小屏上登录面板被压到卡片下方、登录按钮被遮挡且无法点击；改为整页 `verticalScroll` + `nestedScroll` 滚动，面板不再争抢剩余高度
+
+### 测试
+
+- 新增 `ChangelogTest` 10 个用例（版本 / 小节 / 列表解析、缩进子项与引用块、续行合并、非法标题忽略、行内加粗 / 代码 / 链接、加粗内嵌行内代码、未闭合标记按普通文字处理、无标记纯文本、assets 与根目录 `CHANGELOG.md` 一致、最新版本与 `BuildConfig.VERSION_NAME` 一致）、`UpdateCheckerTest` 新增 3 个用例（Release 说明摘要清洗版本号标题行与 Markdown 标记、超长文本按上限截断并加省略号、空正文返回空串），`ScreenEncodingTest` 加入 `Screen.Changelog`；共 20 套件 167 个用例
+
 ## [1.1.3] - 2026-12-30
 
 ### 新增功能

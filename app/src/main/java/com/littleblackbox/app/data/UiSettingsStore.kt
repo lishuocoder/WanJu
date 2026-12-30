@@ -25,6 +25,8 @@ data class UiSettings(
     /** 行高倍率 ×100（120~240，对应 1.20x~2.40x，每格 10）。 */
     val articleLineHeightX100: Int = 176,
     val articleParagraphSpacingDp: Int = 20,
+    /** 启动时自动检查更新：进入应用时静默请求 GitHub 最新正式版，有新版本弹窗提示。 */
+    val autoCheckUpdate: Boolean = true,
 )
 
 class UiSettingsStore(context: Context) {
@@ -50,6 +52,7 @@ class UiSettingsStore(context: Context) {
             .putInt(KEY_ARTICLE_FONT_SIZE, next.articleFontSizeSp.coerceIn(14, 26))
             .putInt(KEY_ARTICLE_LINE_HEIGHT, next.articleLineHeightX100.coerceIn(120, 240))
             .putInt(KEY_ARTICLE_PARAGRAPH_SPACING, next.articleParagraphSpacingDp.coerceIn(8, 40))
+            .putBoolean(KEY_AUTO_CHECK_UPDATE, next.autoCheckUpdate)
             .apply()
     }
 
@@ -67,6 +70,7 @@ class UiSettingsStore(context: Context) {
         articleFontSizeSp = prefs.getInt(KEY_ARTICLE_FONT_SIZE, 16).coerceIn(14, 26),
         articleLineHeightX100 = prefs.getInt(KEY_ARTICLE_LINE_HEIGHT, 176).coerceIn(120, 240),
         articleParagraphSpacingDp = prefs.getInt(KEY_ARTICLE_PARAGRAPH_SPACING, 20).coerceIn(8, 40),
+        autoCheckUpdate = prefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true),
     )
 
     companion object {
@@ -83,5 +87,6 @@ class UiSettingsStore(context: Context) {
         private const val KEY_ARTICLE_FONT_SIZE = "article_font_size_sp"
         private const val KEY_ARTICLE_LINE_HEIGHT = "article_line_height_x100"
         private const val KEY_ARTICLE_PARAGRAPH_SPACING = "article_paragraph_spacing_dp"
+        private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
     }
 }

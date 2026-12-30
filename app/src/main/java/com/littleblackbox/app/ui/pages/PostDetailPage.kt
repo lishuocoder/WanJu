@@ -780,7 +780,7 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
     // 顶栏随正文向下滚动隐藏、反向滚动恢复
     val hideState = rememberHideHeaderState()
     val hideConnection = rememberHideHeaderConnection(hideState)
-    // 评论编辑态会在全屏盖一层浅色遮罩：遮罩显示期间临时隐藏根布局顶部的状态栏磨砂遮罩，让遮罩覆盖整个屏幕
+    // 评论编辑态会在全屏盖一层浅色遮罩：遮罩显示期间临时隐藏根布局顶部的状态栏渐变遮罩，让遮罩覆盖整个屏幕
     val scrimController = LocalStatusBarScrimController.current
     DisposableEffect(showComposer) {
         if (showComposer) scrimController.suppress()

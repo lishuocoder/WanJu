@@ -44,11 +44,14 @@ import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.ActionTextButton
 import com.littleblackbox.app.ui.components.Avatar
 import com.littleblackbox.app.ui.components.EmojiText
+import com.littleblackbox.app.ui.components.LargeTitleTopAppBar
 import com.littleblackbox.app.ui.components.LevelBadge
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.MessageCenterIconButton
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.PrimaryButton
 import com.littleblackbox.app.ui.components.StatItem
+import com.littleblackbox.app.ui.components.UpdateAvailableDialog
 import com.littleblackbox.app.ui.components.collapsibleHeader
 import com.littleblackbox.app.ui.components.formatCount
 import com.littleblackbox.app.ui.components.rememberHideHeaderConnection
@@ -61,7 +64,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Profile
@@ -129,12 +131,13 @@ fun ProfilePage(navigator: AppNavigator) {
         topBar = {
             if (showTopBar) {
                 Box(Modifier.fillMaxWidth().collapsibleHeader(hideState)) {
-                    TopAppBar(
+                    LargeTitleTopAppBar(
                         title = "我的",
-                        largeTitle = "我的",
                         // 已登录时不再显示「已登录：xxx」副标题（subtitle 为非空 String，传空串即不显示）
                         subtitle = if (profile == null) "登录后体验完整功能" else "",
-                    )
+                    ) {
+                        MessageCenterIconButton { navigator.push(Screen.Messages) }
+                    }
                 }
             }
         },
@@ -147,16 +150,26 @@ fun ProfilePage(navigator: AppNavigator) {
         val topInset = if (showTopBar) inner.calculateTopPadding() else 0.dp
         val extraTop = if (showTopBar) 0.dp else statusTop
         if (profile == null) {
-            Column(modifier = Modifier.fillMaxSize().padding(top = topInset + extraTop)) {
+            // 未登录：整页可滚动。登录面板不再用 weight 抢固定剩余高度——链接卡片（GitHub 仓库 / 检查更新 /
+            // 更新日志）在小屏上变高时，面板内容会被压到卡片下面、登录按钮被挡住且无法点击
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(hideConnection)
+                    .padding(top = topInset)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp)
+                    .padding(top = 8.dp + extraTop, bottom = 16.dp + bottomInset),
+            ) {
                 NotLoggedInPanel(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 24.dp),
                     onLogin = { navigator.push(Screen.Login) },
                 )
                 ProfileLinksCard(
                     checkingUpdate = checkingUpdate,
                     onOpenRepository = { openLink(UpdateChecker.REPOSITORY_URL) },
                     onCheckUpdate = { checkUpdate() },
-                    modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 16.dp + bottomInset),
+                    onOpenChangelog = { navigator.push(Screen.Changelog) },
                 )
             }
         } else {
@@ -282,15 +295,18 @@ fun ProfilePage(navigator: AppNavigator) {
                         modifier = Modifier.padding(horizontal = 16.dp),
                         color = MiuixTheme.colorScheme.dividerLine,
                     )
-                    ArrowPreference(
-                        title = "消息中心",
-                        summary = "评论回复、赞与收藏、关注、@我的与官方消息",
-                        onClick = { navigator.push(Screen.Messages) },
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MiuixTheme.colorScheme.dividerLine,
-                    )
+                    // 消息中心入口已挪到首页 / 我的页顶栏右上角的信封图标；关闭顶栏时保留这里作为兜底入口
+                    if (!showTopBar) {
+                        ArrowPreference(
+                            title = "消息中心",
+                            summary = "评论回复、赞与收藏、关注、@我的与官方消息",
+                            onClick = { navigator.push(Screen.Messages) },
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MiuixTheme.colorScheme.dividerLine,
+                        )
+                    }
                     ArrowPreference(
                         title = "浏览历史",
                         summary = "云端同步的浏览内容、游戏与数据库记录",
@@ -311,6 +327,7 @@ fun ProfilePage(navigator: AppNavigator) {
                     checkingUpdate = checkingUpdate,
                     onOpenRepository = { openLink(UpdateChecker.REPOSITORY_URL) },
                     onCheckUpdate = { checkUpdate() },
+                    onOpenChangelog = { navigator.push(Screen.Changelog) },
                 )
 
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -364,49 +381,27 @@ fun ProfilePage(navigator: AppNavigator) {
         }
     }
 
-    if (showUpdateDialog) {
-        val release = updateRelease
-        OverlayDialog(
-            show = showUpdateDialog,
-            title = "发现新版本",
-            summary = buildString {
-                append("当前版本 v${BuildConfig.VERSION_NAME}")
-                if (release != null) append("，最新版本 v${release.versionName}")
-                append("。\n\n")
-                val notes = release?.notes?.trim().orEmpty()
-                append(if (notes.isBlank()) "前往 GitHub Releases 页面下载新版本安装包。" else notes.take(240))
+    val release = updateRelease
+    if (showUpdateDialog && release != null) {
+        UpdateAvailableDialog(
+            release = release,
+            currentVersion = BuildConfig.VERSION_NAME,
+            onDismiss = { showUpdateDialog = false },
+            onDownload = {
+                showUpdateDialog = false
+                openLink(UpdateChecker.RELEASES_URL)
             },
-            onDismissRequest = { showUpdateDialog = false },
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ActionTextButton(
-                    text = "稍后再说",
-                    onClick = { showUpdateDialog = false },
-                    modifier = Modifier.weight(1f),
-                )
-                ActionTextButton(
-                    text = "前往下载",
-                    onClick = {
-                        showUpdateDialog = false
-                        openLink(UpdateChecker.RELEASES_URL)
-                    },
-                    modifier = Modifier.weight(1f),
-                    primary = true,
-                )
-            }
-        }
+        )
     }
 }
 
-/** 「我的」页通用卡片：GitHub 仓库地址与检查更新入口（登录前后均可见）。 */
+/** 「我的」页通用卡片：GitHub 仓库、检查更新与更新日志入口（登录前后均可见）。 */
 @Composable
 private fun ProfileLinksCard(
     checkingUpdate: Boolean,
     onOpenRepository: () -> Unit,
     onCheckUpdate: () -> Unit,
+    onOpenChangelog: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(modifier = modifier.fillMaxWidth()) {
@@ -427,6 +422,15 @@ private fun ProfileLinksCard(
                 "当前版本 v${BuildConfig.VERSION_NAME}，发现新版本可跳转 Releases 下载"
             },
             onClick = onCheckUpdate,
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            color = MiuixTheme.colorScheme.dividerLine,
+        )
+        ArrowPreference(
+            title = "更新日志",
+            summary = "查看当前版本 v${BuildConfig.VERSION_NAME} 与历史版本的更新内容",
+            onClick = onOpenChangelog,
         )
     }
 }

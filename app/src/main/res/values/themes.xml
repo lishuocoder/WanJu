@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Theme.LittleBlackBox" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/white</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <!-- 状态栏 / 导航栏图标明暗不写死在这里，由 AppTheme 按当前主题动态设置（深色主题用浅色图标） -->
-        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <!-- API 27+ 才有该属性，低版本系统会忽略未知主题属性，不会崩溃 -->
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="27">shortEdges</item>
     </style>
 </resources>

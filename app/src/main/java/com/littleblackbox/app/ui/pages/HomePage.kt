@@ -57,7 +57,9 @@ import com.littleblackbox.app.ui.LoadState
 import com.littleblackbox.app.ui.PageResult
 import com.littleblackbox.app.ui.PagedList
 import com.littleblackbox.app.ui.Screen
+import com.littleblackbox.app.ui.components.LargeTitleTopAppBar
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.MessageCenterIconButton
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.PagedFeedList
 import com.littleblackbox.app.ui.components.SkeletonCategoryRow
@@ -73,7 +75,6 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AddCircle
 import top.yukonga.miuix.kmp.icon.symbol.GridView
@@ -160,11 +161,12 @@ fun HomePage(
                         .fillMaxWidth()
                         .collapsibleHeader(hideState),
                 ) {
-                    TopAppBar(
+                    LargeTitleTopAppBar(
                         title = "玩聚",
-                        largeTitle = "玩聚",
                         subtitle = "看看盒友们都在聊什么",
-                    )
+                    ) {
+                        MessageCenterIconButton { navigator.push(Screen.Messages) }
+                    }
                 }
             }
         },
@@ -172,7 +174,7 @@ fun HomePage(
         containerColor = MiuixTheme.colorScheme.surface,
     ) { inner ->
         // 顶栏展开时 inner.top 是顶栏高度（miuix TopAppBar 自带状态栏 inset）；顶栏收起后 miuix Scaffold 会把它归 0，
-        // 内容直接铺到屏幕最顶端、滚动时从透明状态栏下方穿过（状态栏图标可读性由根布局顶部的磨砂遮罩保证）。
+        // 内容直接铺到屏幕最顶端、滚动时从透明状态栏下方穿过（状态栏图标可读性由根布局顶部自上而下的渐变遮罩保证）。
         // 设置里关闭顶栏时不再用外层 padding 把内容拦在状态栏下沿，而是让分类行自己避让状态栏，
         // 这样滚动时列表内容同样能进入状态栏下方，保持沉浸效果一致。
         val topInset = if (showTopBar) inner.calculateTopPadding() else 0.dp
