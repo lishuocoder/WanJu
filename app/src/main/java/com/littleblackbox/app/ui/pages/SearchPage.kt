@@ -80,6 +80,7 @@ import com.littleblackbox.app.ui.components.SingleLineInput
 import com.littleblackbox.app.ui.components.SkeletonBox
 import com.littleblackbox.app.ui.components.SkeletonFeedList
 import com.littleblackbox.app.ui.components.XImage
+import com.littleblackbox.app.ui.components.rememberToaster
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -189,6 +190,7 @@ private const val HISTORY_COLLAPSED_COUNT = 6
 fun SearchPage(navigator: AppNavigator) {
     val repo = Graph.repo
     val history = Graph.searchHistory
+    val toast = rememberToaster()
     val focusManager = LocalFocusManager.current
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
@@ -261,9 +263,11 @@ fun SearchPage(navigator: AppNavigator) {
         welcomeLoading = false
     }
 
-    // 拉取搜索发现：成功写入缓存，失败回退缓存
+    // 拉取搜索发现：成功写入缓存，失败回退缓存；手动刷新时给加载态和结果提示
     LaunchedEffect(foundAttempt) {
-        if (foundWords.isEmpty()) foundLoading = true
+        val manual = foundAttempt > 0
+        if (manual || foundWords.isEmpty()) foundLoading = true
+        val previous = foundWords
         val remote = runCatching { repo.searchFoundWords() }.getOrNull()
         if (!remote.isNullOrEmpty()) {
             history.cacheFound(remote)
@@ -272,6 +276,15 @@ fun SearchPage(navigator: AppNavigator) {
             foundWords = history.foundWords
         }
         foundLoading = false
+        if (manual) {
+            toast(
+                when {
+                    remote.isNullOrEmpty() -> "刷新失败，已保留上次内容"
+                    remote == previous -> "搜索发现已是最新"
+                    else -> "搜索发现已更新"
+                },
+            )
+        }
     }
 
     // 每次搜索/切换类型都会创建新的分页器并自动加载
@@ -783,15 +796,19 @@ private fun DiscoverSection(
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MiuixIcon(
-                        MiuixIcons.Symbol.Refresh,
-                        "刷新搜索发现",
-                        Modifier.size(15.dp),
-                        colors.primary,
-                    )
+                    if (foundLoading) {
+                        InfiniteProgressIndicator(size = 15.dp, color = colors.primary)
+                    } else {
+                        MiuixIcon(
+                            MiuixIcons.Symbol.Refresh,
+                            "刷新搜索发现",
+                            Modifier.size(15.dp),
+                            colors.primary,
+                        )
+                    }
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = "刷新",
+                        text = if (foundLoading) "刷新中" else "刷新",
                         style = MiuixTheme.textStyles.footnote1,
                         color = colors.onBackgroundVariant,
                         maxLines = 1,

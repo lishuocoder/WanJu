@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,8 +47,11 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.littleblackbox.app.data.Graph
+import com.littleblackbox.app.data.HOME_FEED_LAYOUT_LIST
+import com.littleblackbox.app.data.HOME_FEED_LAYOUT_WATERFALL
 import com.littleblackbox.app.data.LinkItem
 import com.littleblackbox.app.data.Topic
 import com.littleblackbox.app.data.TopicCategory
@@ -66,6 +71,7 @@ import com.littleblackbox.app.ui.components.SkeletonCategoryRow
 import com.littleblackbox.app.ui.components.TopicIconTile
 import com.littleblackbox.app.ui.components.collapsibleHeader
 import com.littleblackbox.app.ui.components.rememberHideHeaderConnection
+import com.littleblackbox.app.ui.components.rememberToaster
 import com.littleblackbox.app.ui.components.rememberHideHeaderState
 import com.littleblackbox.app.ui.rememberLoad
 import kotlinx.coroutines.launch
@@ -78,6 +84,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AddCircle
 import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.ListView
 import top.yukonga.miuix.kmp.icon.symbol.Profile
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Settings
@@ -99,11 +106,18 @@ fun createHomePager(repo: XhhRepository): PagedList<LinkItem> = PagedList(keyOf 
     )
 }
 
+/** 首页信息流展示方式切换：列表 ↔ 瀑布流。 */
+internal fun nextHomeFeedLayout(current: Int): Int =
+    if (current == HOME_FEED_LAYOUT_WATERFALL) HOME_FEED_LAYOUT_LIST else HOME_FEED_LAYOUT_WATERFALL
+
 /**
- * 首页：顶栏（向下滚动隐藏、反向滚动恢复）+ 信息流；图标式横向分类行作为信息流列表的头部，和帖子一起滚动。
+ * 首页：顶栏（向下滚动隐藏、反向滚动恢复）+ 信息流；顶栏右上角可一键切换列表 / 瀑布流展示，偏好写入设置。
+ * 瀑布流列数按当前容器宽度自适应 2~4 列，平行窗口拖动分栏宽度时会实时调整。
+ * 图标式横向分类行作为信息流列表的头部，和帖子一起滚动。
  * 悬浮工具栏 / 悬浮按钮可按设置叠加在页面上；悬浮工具栏里带「发布帖子」入口。
  * 悬浮刷新按钮不常驻：信息流累计向下滚动约两屏后才出现；点击刷新时同时把列表滚回顶部。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomePage(
     pager: PagedList<LinkItem>,
@@ -113,36 +127,62 @@ fun HomePage(
 ) {
     val repo = Graph.repo
     val ui = Graph.ui.state
+    val toast = rememberToaster()
     val scope = rememberCoroutineScope()
     val categories = rememberLoad(Unit) { repo.topicCategories() }
     val showTopBar = ui.showTopAppBar
+    val isWaterfall = ui.homeFeedLayout == HOME_FEED_LAYOUT_WATERFALL
     val hideState = rememberHideHeaderState()
     // 顶栏随列表滚动收起 / 恢复；分类行已并入列表，跟内容一起滚走，不再单独控制显隐
     val hideConnection = rememberHideHeaderConnection(hideState)
     val bottomInset = LocalBottomContentInset.current
 
     val feedListState = rememberLazyListState()
+    val gridState = rememberLazyStaggeredGridState()
     val scrollDistance = remember { FeedScrollDistance() }
     val scrollConnection = rememberScrollDistanceConnection(scrollDistance)
-    // 悬浮刷新按钮：信息流累计向下滚动约两屏（2 × 列表视口高度）后才出现
+    // 悬浮刷新按钮：信息流累计向下滚动约两屏（2 × 当前布局视口高度）后才出现
     val showRefreshFab by remember {
         derivedStateOf {
-            val viewport = feedListState.layoutInfo.viewportSize.height
+            val viewport = if (isWaterfall) {
+                gridState.layoutInfo.viewportSize.height
+            } else {
+                feedListState.layoutInfo.viewportSize.height
+            }
             viewport > 0 && scrollDistance.distance >= viewport * 2f
         }
+    }
+
+    fun scrollFeedToTop() {
+        scope.launch {
+            if (isWaterfall) gridState.scrollToItem(0) else feedListState.scrollToItem(0)
+        }
+    }
+
+    // 切换展示方式后回到新布局顶部，并重置悬浮刷新按钮的滚动距离
+    LaunchedEffect(isWaterfall) {
+        scrollDistance.reset()
+        scrollFeedToTop()
+    }
+
+    // 直接读取当前真实偏好，避免顶栏按钮持有旧的组合闭包导致反复写入同一展示方式
+    fun toggleFeedLayout() {
+        val next = nextHomeFeedLayout(Graph.ui.state.homeFeedLayout)
+        Graph.ui.update { it.copy(homeFeedLayout = next) }
+        toast(if (next == HOME_FEED_LAYOUT_WATERFALL) "已切换为瀑布流展示" else "已切换为列表展示")
     }
 
     // 刷新信息流并把列表滚回顶部（否则刷新后仍停在原滚动位置）
     fun refreshFromTop() {
         scrollDistance.reset()
         pager.refresh(scope)
-        scope.launch { feedListState.scrollToItem(0) }
+        scrollFeedToTop()
     }
 
     /** 仅回到顶部（不刷新）：再次点击首页 Tab 时触发。 */
     fun scrollToTop() {
         scrollDistance.reset()
-        scope.launch { feedListState.scrollToItem(0) }
+        scrollFeedToTop()
     }
 
     // 底部导航栏再次点击「首页」：reselectTick 自增即表示一次点击；reselectRefresh 为 true 表示双击（回顶 + 刷新）
@@ -165,6 +205,7 @@ fun HomePage(
                         title = "玩聚",
                         subtitle = "看看盒友们都在聊什么",
                     ) {
+                        HomeFeedLayoutToggleButton(isWaterfall = isWaterfall, onClick = { toggleFeedLayout() })
                         MessageCenterIconButton { navigator.push(Screen.Messages) }
                     }
                 }
@@ -188,6 +229,8 @@ fun HomePage(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 20.dp),
                     listState = feedListState,
+                    gridState = gridState,
+                    feedLayout = ui.homeFeedLayout,
                     header = {
                         // 分类行作为列表第一项，和帖子一起滚出/滚回屏幕；顶栏关闭时由它自己避让状态栏
                         Box(
@@ -199,6 +242,8 @@ fun HomePage(
                                 handle = categories,
                                 onOpenTopic = { navigator.push(Screen.Topic(it.topicId, it.name)) },
                                 onOpenAll = { navigator.push(Screen.AllCategories) },
+                                // 瀑布流外层已预留半份左右边距，分类行只补剩下半份即可与卡片对齐
+                                edgePadding = if (isWaterfall) 6.dp else 12.dp,
                             )
                         }
                     },
@@ -288,6 +333,7 @@ private fun CategoryStrip(
     handle: LoadHandle<List<TopicCategory>>,
     onOpenTopic: (Topic) -> Unit,
     onOpenAll: () -> Unit,
+    edgePadding: Dp = 12.dp,
 ) {
     val colors = MiuixTheme.colorScheme
     val state = handle.state
@@ -309,7 +355,7 @@ private fun CategoryStrip(
             )
             else -> LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
+                contentPadding = PaddingValues(start = edgePadding, end = edgePadding, top = 10.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(key = "category_all") {
@@ -366,5 +412,18 @@ private fun CategoryIconItem(label: String, onClick: () -> Unit, icon: @Composab
 private fun HomeToolbarAction(symbol: VariableSymbol, label: String, onClick: () -> Unit) {
     IconButton(onClick = onClick, minWidth = 44.dp, minHeight = 44.dp) {
         MiuixIcon(symbol, label, Modifier.size(22.dp), MiuixTheme.colorScheme.onSurface)
+    }
+}
+
+/** 首页顶栏右上角的展示方式切换：当前为列表时显示四宫格（点切瀑布流），反之显示列表图标。 */
+@Composable
+private fun HomeFeedLayoutToggleButton(isWaterfall: Boolean, onClick: () -> Unit) {
+    val label = if (isWaterfall) "切换为列表展示" else "切换为瀑布流展示"
+    IconButton(onClick = onClick, minWidth = 44.dp, minHeight = 44.dp) {
+        MiuixIcon(
+            if (isWaterfall) MiuixIcons.Symbol.ListView else MiuixIcons.Symbol.GridView,
+            label,
+            Modifier.size(22.dp),
+        )
     }
 }
