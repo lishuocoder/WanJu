@@ -455,3 +455,29 @@ data class GameDetail(
     val topicName: String = "",
     val moreLike: List<GameBrief> = emptyList(),
 )
+
+/** 游戏库条目（/game/owned_game/game_list 与 /game/owned_game/hot_list 的 game_list 项，网页端两处共用同一张游戏卡片）。 */
+data class GameLibraryItem(
+    val appId: Long,
+    val steamAppId: Long = appId,
+    val name: String,
+    val image: String = "",
+    val icon: String = "",
+    val score: String = "",
+    val followNum: Int = 0,
+    /** 是否已关注该游戏（follow_state 为 following / followed 或 follow_state_v2 为 following）。 */
+    val followed: Boolean = false,
+    /** 是否已拥有（own_state == 1 或 follow_state 为 owned）。 */
+    val owned: Boolean = false,
+    val isFree: Boolean = false,
+    /** 现价（以接口返回的字符串为准，可能是「39.6」这样的折后价）。 */
+    val priceCurrent: String = "",
+    /** 原价。 */
+    val priceInitial: String = "",
+    /** 折扣百分比（80 表示 -80%），0 为无折扣。 */
+    val discount: Int = 0,
+    val gameType: String = "pc",
+)
+
+/** 游戏库分页（拥有游戏 / 热门游戏共用）：条目列表与是否还有更多。 */
+data class GameLibraryPage(val items: List<GameLibraryItem> = emptyList(), val hasMore: Boolean = false)

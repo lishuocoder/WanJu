@@ -1365,6 +1365,43 @@ internal fun parseGameDetail(result: JsonObject): GameDetail {
     )
 }
 
+/**
+ * 游戏库列表解析（/game/owned_game/game_list 与 /game/owned_game/hot_list）：取 result.game_list 数组。
+ * 网页端「拥有游戏」与「热门游戏」共用同一张游戏卡片组件，字段结构一致：
+ * appid / steam_appid、name、image（横图）、appicon、score、follow_num、follow_state（owned 表示已拥有）、
+ * is_free 与 price（current / initial / discount，折扣为百分比整数）。
+ * 返回 hasMore：本页条数达到 limit 才可能还有下一页（少于 limit 即已到末尾）。
+ */
+internal fun parseGameLibrary(result: JsonObject, limit: Int = 40): GameLibraryPage {
+    val rawList = (result.arr("game_list") ?: result.arr("items"))?.objects().orEmpty()
+    val items = rawList.mapNotNull { g ->
+        val steamAppId = g.long("steam_appid").takeIf { it != 0L }
+            ?: g.long("appid").takeIf { it != 0L }
+            ?: return@mapNotNull null
+        val appId = g.long("appid").takeIf { it != 0L } ?: steamAppId
+        val price = g.obj("price")
+        val followState = g.str("follow_state").lowercase()
+        val followStateV2 = g.str("follow_state_v2").lowercase()
+        GameLibraryItem(
+            appId = appId,
+            steamAppId = steamAppId,
+            name = g.str("name").trim(),
+            image = cleanUrl(g.str("image").ifBlank { g.str("head_image_616_353") }),
+            icon = cleanUrl(g.str("appicon").ifBlank { g.str("icon") }),
+            score = g.str("score").trim(),
+            followNum = g.int("follow_num"),
+            followed = followState == "following" || followState == "followed" || followStateV2 == "following",
+            owned = g.int("own_state") == 1 || followState == "owned",
+            isFree = g.bool("is_free") || price?.bool("is_free") == true,
+            priceCurrent = price?.str("current").orEmpty().trim(),
+            priceInitial = price?.str("initial").orEmpty().trim(),
+            discount = price?.int("discount") ?: 0,
+            gameType = g.str("game_type").ifBlank { "pc" },
+        )
+    }
+    return GameLibraryPage(items = items, hasMore = rawList.size >= limit)
+}
+
 /** 构造举报表单：链接举报只带 link_id，评论举报只带 comment_id（与网页端一致，另一字段为空串）。 */
 internal fun buildReportForm(
     objectType: String,

@@ -94,6 +94,7 @@ import com.littleblackbox.app.ui.pages.FavFoldersPage
 import com.littleblackbox.app.ui.pages.FollowersPage
 import com.littleblackbox.app.ui.pages.FollowingPage
 import com.littleblackbox.app.ui.pages.GameDetailPage
+import com.littleblackbox.app.ui.pages.GameLibraryPage
 import com.littleblackbox.app.ui.pages.HistoryPage
 import com.littleblackbox.app.ui.pages.HomePage
 import com.littleblackbox.app.ui.pages.HotPage
@@ -541,6 +542,7 @@ private fun DetailSlot(entry: DetailSlotEntry, navigator: AppNavigator) {
             Screen.History -> HistoryPage(navigator)
             Screen.Drafts -> DraftsPage(navigator)
             Screen.Changelog -> ChangelogPage(navigator)
+            Screen.GameLibrary -> GameLibraryPage(navigator)
         }
     }
 }

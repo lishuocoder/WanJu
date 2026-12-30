@@ -37,6 +37,8 @@ sealed interface Screen {
     data object Drafts : Screen
     /** 更新日志（读取打包在 assets 里的 CHANGELOG.md）。 */
     data object Changelog : Screen
+    /** 游戏库（我的页入口）：我拥有的 Steam 游戏（需登录）与热门游戏（匿名可读）。 */
+    data object GameLibrary : Screen
 }
 
 /**
@@ -148,6 +150,7 @@ internal fun Screen.encodeToString(): String = when (this) {
     Screen.History -> "history"
     Screen.Drafts -> "drafts"
     Screen.Changelog -> "changelog"
+    Screen.GameLibrary -> "game_library"
 }
 
 /** [encodeToString] 的逆操作；无法识别时返回 null（恢复时直接跳过，不让旧数据导致崩溃）。 */
@@ -179,6 +182,7 @@ internal fun decodeScreen(raw: String): Screen? {
         "history" -> Screen.History
         "drafts" -> Screen.Drafts
         "changelog" -> Screen.Changelog
+        "game_library" -> Screen.GameLibrary
         else -> null
     }
 }

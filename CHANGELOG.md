@@ -1,5 +1,19 @@
 # 更新日志
 
+## [1.1.5] - 2026-12-30
+
+### 新增功能
+
+- **帖子详情底部评论栏改为悬浮胶囊底栏**：收起态的「说点什么… + 点赞 + 收藏」整条底栏从贴底实心条改为悬浮在页面底部上方的胶囊（`PostFloatingBar`，圆角 50%、`surfaceContainer` 底色 + 4dp 柔和投影，视觉对齐主界面悬浮导航栏与 `AppTabRow`）；胶囊浮在内容上方、正文 / 评论列表从胶囊下方滚过，底部垫一层自下而上的渐变遮罩让滚动内容柔和淡出；正文 / 评论两个列表底部各多留 88dp（`POST_FLOATING_BAR_SPACE`），最后一条内容能完整滚到胶囊上方；展开评论编辑区（`PostComposerSheet`，原 `PostBottomBar` 的编辑态）时仍由 `Scaffold` 的 `bottomBar` 承载并随键盘上移、把内容顶上去，收起后胶囊恢复显示
+- **悬浮底栏新增「转到评论区」按钮**：位于收藏按钮右侧（`MiuixIcons.Symbol.Messages` 图标 + 评论数，计数取自评论区标题同源的 `commentsTotal`，随本地删除评论同步变化）；点击后正文页滚动到评论区标题（`comments_title`，正文块之后）、评论页滚动回评论列表顶部（`commentsListState.animateScrollToItem(0)`），用于在正文页快速跳到评论
+- **帖子详情顶栏「正文 / 评论」胶囊标签改为相对屏幕水平居中**：原实现是在左侧返回键与右侧操作按钮（举报 / 分享，自己的帖子还有编辑 / 删除）之间的剩余空间里居中，右侧按钮多于左侧导致整体偏左约 22dp；现改用 `BoxWithConstraints` 叠放，胶囊 `align(Alignment.Center)` 以整屏中线居中，宽度按「两侧按钮中较宽的一侧」各占一份收窄（`sideReserve = max(44dp, 右侧按钮实测宽度)`，夹在 96~160dp），不遮挡右侧按钮
+- **README 界面预览的帖子详情 / 评论截图更新**为新的悬浮底栏与居中顶栏效果
+- **游戏库**：「我的」页功能卡片新增「游戏库」入口（位于「浏览历史」与「设置」之间），新增 `Screen.GameLibrary` 路由与 `GameLibraryPage`：顶部胶囊标签栏 `AppTabRow` 两个 Tab——**「拥有游戏」**读取 `/game/owned_game/game_list`（需登录且账号绑定 Steam，未登录显示登录引导，无拥有游戏时提示绑定 Steam 账号）、**「热门游戏」**读取 `/game/owned_game/hot_list`（匿名可读）；两个接口参数均为 `game_type=steam`、`offset` / `limit`（每页 40 条、`offset` 翻页，返回不足一页即到底），解析 `game_list` 的 `appid` / `steam_appid` / `name` / `image`（回退 `head_image_616_353`）/ `appicon`（回退 `icon`）/ `score` / `follow_num` / `follow_state`（`following` / `followed` 或 `follow_state_v2` 为 `following` 视为已关注）/ `own_state`（`1` 或 `follow_state=owned` 视为已拥有）/ `price`（`is_free`、`current`、`initial`、`discount`）；卡片展示封面、游戏名、评分、关注人数与价格（免费 / 现价 / 原价划线 / 折扣标签），已拥有的游戏封面左上角标「已拥有」；点击卡片进入游戏详情页（关注 / 取消关注在详情页完成），支持下拉刷新与触底分页
+
+### 测试
+
+- 新增 `GameLibraryTest` 3 个用例（免费与折扣游戏解析、`follow_state=owned` / `own_state=1` / `follow_state_v2` 与封面字段回退、`hasMore` 仅在满页时为真），`ScreenEncodingTest` 加入 `Screen.GameLibrary`；共 21 套件 170 个用例
+
 ## [1.1.4] - 2026-12-30
 
 ### 新增功能

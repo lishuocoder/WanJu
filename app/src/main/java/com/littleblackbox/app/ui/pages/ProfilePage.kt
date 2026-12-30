@@ -317,6 +317,15 @@ fun ProfilePage(navigator: AppNavigator) {
                         color = MiuixTheme.colorScheme.dividerLine,
                     )
                     ArrowPreference(
+                        title = "游戏库",
+                        summary = "我拥有的 Steam 游戏与热门游戏",
+                        onClick = { navigator.push(Screen.GameLibrary) },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MiuixTheme.colorScheme.dividerLine,
+                    )
+                    ArrowPreference(
                         title = "设置",
                         summary = "界面布局、主题外观、账号与关于",
                         onClick = { navigator.push(Screen.Settings) },

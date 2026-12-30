@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -60,11 +61,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -156,6 +161,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 评论/回复的发送目标：顶级评论 replyId 与 rootId 均为 -1。 */
 private data class ReplyTarget(val replyId: Long, val rootId: Long, val name: String)
+
+/** 底部悬浮评论栏（胶囊 56dp + 上下留白 16dp）额外占用的高度：列表底部多留这一段，最后一条内容才能滚到胶囊上方。 */
+private val POST_FLOATING_BAR_SPACE = 88.dp
 
 
 /**
@@ -774,6 +782,19 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
 
     val link = detail?.link
     val isOwner = link != null && !profileUserId.isNullOrBlank() && link.user.userId == profileUserId
+    // 评论总数（含本地删除 / 未刷新计数），评论区标题与底部悬浮栏的「转到评论区」按钮共用
+    val commentsTotal = detail?.let { maxOf(it.link.commentNum + commentDelta, it.totalFloorNum + commentDelta) } ?: 0
+
+    /** 底部悬浮栏的「转到评论区」：正文页滚到评论区标题（post_header 之后的 comments_title），评论页滚回列表顶部。 */
+    fun jumpToComments() {
+        scope.launch {
+            if (pagerState.currentPage == 1) {
+                commentsListState.animateScrollToItem(0)
+            } else {
+                bodyListState.animateScrollToItem(if (detail == null) 0 else 1)
+            }
+        }
+    }
 
     // 图片全屏预览：图片列表 + 起始下标（null 表示未打开）
     var preview by remember(linkId) { mutableStateOf<Pair<List<String>, Int>?>(null) }
@@ -848,15 +869,10 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
             }
         },
         bottomBar = {
-            if (link != null && loadError == null) {
-                PostBottomBar(
-                    showComposer = showComposer,
-                    onShowComposer = {
-                        if (requireLogin()) {
-                            replyTarget = null
-                            showComposer = true
-                        }
-                    },
+            // 收起态是悬浮在页面底部的胶囊栏（见下方 outer Box 内的 PostFloatingBar），
+            // 只有展开评论编辑区时才占用 Scaffold 的 bottomBar（随键盘上移并把内容顶上去）
+            if (showComposer && link != null && loadError == null) {
+                PostComposerSheet(
                     onCancelComposer = {
                         showComposer = false
                         replyTarget = null
@@ -868,12 +884,6 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                     onCancelReply = { replyTarget = null },
                     onSend = { submitComment() },
                     sending = submitting,
-                    liked = liked ?: link.isAward,
-                    likeCount = likeCount ?: link.awardNum,
-                    onLike = { toggleLike() },
-                    favoured = favoured ?: link.isFavour,
-                    favourCount = favourCount ?: link.favourCount,
-                    onFavour = { toggleFavour() },
                     focusRequester = focusRequester,
                     emojiGroups = commentEmojiGroups,
                     emojiLoading = commentEmojiLoading,
@@ -911,7 +921,7 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                 LazyColumn(
                     state = commentsListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 20.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 20.dp + POST_FLOATING_BAR_SPACE),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (current == null) {
@@ -935,10 +945,6 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                             }
                         }
                     } else {
-                        val commentsTotal = maxOf(
-                            current.link.commentNum + commentDelta,
-                            current.totalFloorNum + commentDelta,
-                        )
                         item(key = "c_comments_title") {
                             CommentsTitle(
                                 count = commentsTotal,
@@ -1003,7 +1009,7 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                 LazyColumn(
                     state = bodyListState,
                     modifier = Modifier.fillMaxSize().nestedScroll(hideConnection),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 20.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 20.dp + POST_FLOATING_BAR_SPACE),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                 if (current == null) {
@@ -1027,10 +1033,6 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                         }
                     }
                 } else {
-                    val commentsTotal = maxOf(
-                        current.link.commentNum + commentDelta,
-                        current.totalFloorNum + commentDelta,
-                    )
                     item(key = "post_header") {
                         PostHeader(
                             link = current.link,
@@ -1143,6 +1145,45 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                 )
             }
         }
+    }
+    // 底部悬浮评论栏：收起态胶囊浮在页面底部（正文 / 评论两页共用），背后垫一层自下而上的渐变遮罩让滚动内容柔和淡出；
+    // 展开评论编辑区（showComposer）时换由 Scaffold 的 bottomBar 承载编辑面板，胶囊隐藏
+    if (link != null && loadError == null && !showComposer) {
+        val surface = MiuixTheme.colorScheme.surface
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(120.dp)
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.45f to surface.copy(alpha = 0.6f),
+                        1f to surface,
+                    ),
+                )
+                .clearAndSetSemantics { },
+        )
+        PostFloatingBar(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            commentCount = commentsTotal,
+            onShowComposer = {
+                if (requireLogin()) {
+                    replyTarget = null
+                    showComposer = true
+                }
+            },
+            onJumpToComments = { jumpToComments() },
+            liked = liked ?: link.isAward,
+            likeCount = likeCount ?: link.awardNum,
+            onLike = { toggleLike() },
+            favoured = favoured ?: link.isFavour,
+            favourCount = favourCount ?: link.favourCount,
+            onFavour = { toggleFavour() },
+        )
     }
     // 全屏图片预览覆盖层：盖住顶栏与底栏
     preview?.let { (images, index) ->
@@ -1716,36 +1757,38 @@ private fun PostDetailTopBar(
     actions: @Composable RowScope.() -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    Row(
+    val density = LocalDensity.current
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.surface)
             .statusBarsPadding()
-            .height(56.dp)
-            .padding(horizontal = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(56.dp),
     ) {
-        BackIconButton(onClick = onBack)
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 2.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            // 用固定宽度容器让胶囊标签居中且不遮挡两侧按钮
-            Box(Modifier.width(160.dp)) {
-                AppTabRow(
-                    tabs = listOf("正文", "评论"),
-                    selectedTabIndex = selectedTab,
-                    onTabSelected = onSelectTab,
-                    modifier = Modifier.fillMaxWidth(),
-                    height = 38.dp,
-                )
-            }
-        }
+        // 右侧操作按钮的实测宽度：胶囊以整屏水平居中，宽度按「两侧按钮中较宽的一侧」各占一份来收窄，避免与按钮重叠
+        var actionsWidth by remember { mutableStateOf(0.dp) }
         Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            content = actions,
+        ) {
+            BackIconButton(onClick = onBack)
+            Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier.onSizeChanged { actionsWidth = with(density) { it.width.toDp() } },
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
+        val sideReserve = maxOf(44.dp, actionsWidth)
+        val capsuleWidth = (maxWidth - sideReserve * 2 - 8.dp).coerceIn(96.dp, 160.dp)
+        AppTabRow(
+            tabs = listOf("正文", "评论"),
+            selectedTabIndex = selectedTab,
+            onTabSelected = onSelectTab,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .width(capsuleWidth),
+            height = 38.dp,
         )
     }
 }

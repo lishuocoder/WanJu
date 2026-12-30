@@ -31,6 +31,7 @@ class ScreenEncodingTest {
         Screen.History,
         Screen.Drafts,
         Screen.Changelog,
+        Screen.GameLibrary,
     )
 
     @Test

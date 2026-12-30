@@ -903,6 +903,28 @@ class XhhRepository(private val client: XhhClient, val session: SessionStore) {
             offset = 0,
         )
     }
+
+    // ---------------- 游戏库 ----------------
+
+    /** 我拥有的游戏（/game/owned_game/game_list，需登录且账号绑定 Steam；offset / limit 分页，每页最多 40 条）。 */
+    suspend fun ownedGames(offset: Int = 0, limit: Int = 40): GameLibraryPage {
+        val params = linkedMapOf<String, Any?>(
+            "game_type" to "steam",
+            "offset" to offset,
+            "limit" to limit,
+        )
+        return parseGameLibrary(client.get("/game/owned_game/game_list", params), limit)
+    }
+
+    /** 游戏库热门游戏（/game/owned_game/hot_list，匿名可读；offset / limit 分页）。 */
+    suspend fun hotGames(offset: Int = 0, limit: Int = 40): GameLibraryPage {
+        val params = linkedMapOf<String, Any?>(
+            "game_type" to "steam",
+            "offset" to offset,
+            "limit" to limit,
+        )
+        return parseGameLibrary(client.get("/game/owned_game/hot_list", params), limit)
+    }
 }
 
 /** 构造发表评论表单：无图时完全省略 imgs 字段；多图 URL 以 ";" 连接。 */
