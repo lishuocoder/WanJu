@@ -71,6 +71,8 @@ internal fun waterfallColumnCount(containerWidth: Dp): Int {
  * 加载中 / 错误 / 空态时同样显示在占位内容上方，并保持可下拉刷新。
  * [feedLayout] 为 [HOME_FEED_LAYOUT_WATERFALL] 时按容器宽度自适应 2~4 列瀑布流，否则为单列列表；
  * 头部与页脚始终通栏。
+ * [onImageClick] 不为空时，列表与瀑布流里点击帖子的图片 / 封面直接全屏查看（多图可左右滑动），
+ * 不再先进入帖子详情；传入的参数是帖子图片列表与点击的那一张下标。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -80,6 +82,7 @@ fun PagedFeedList(
     onOpenUser: (String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenTopic: ((Topic) -> Unit)? = null,
+    onImageClick: ((List<String>, Int) -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
     listState: LazyListState = rememberLazyListState(),
     gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
@@ -147,6 +150,7 @@ fun PagedFeedList(
                             onClick = { onOpenPost(link.linkId) },
                             onUserClick = { if (link.user.userId.isNotBlank()) onOpenUser(link.user.userId) },
                             onTopicClick = onOpenTopic,
+                            onImageClick = onImageClick,
                             modifier = Modifier.padding(halfHorizontalPadding),
                         )
                     }
@@ -170,6 +174,7 @@ fun PagedFeedList(
                         onClick = { onOpenPost(link.linkId) },
                         onUserClick = { if (link.user.userId.isNotBlank()) onOpenUser(link.user.userId) },
                         onTopicClick = onOpenTopic,
+                        onImageClick = onImageClick,
                         modifier = Modifier.padding(itemHorizontalPadding),
                     )
                 }

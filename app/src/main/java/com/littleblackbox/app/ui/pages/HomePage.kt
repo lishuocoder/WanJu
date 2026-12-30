@@ -64,6 +64,7 @@ import com.littleblackbox.app.ui.PagedList
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.LargeTitleTopAppBar
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalImagePreviewHost
 import com.littleblackbox.app.ui.components.MessageCenterIconButton
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.PagedFeedList
@@ -129,6 +130,8 @@ fun HomePage(
     val ui = Graph.ui.state
     val toast = rememberToaster()
     val scope = rememberCoroutineScope()
+    // 信息流里的图片交给根布局最上层的全屏预览（盖住底部导航栏），多图可左右滑动
+    val imagePreviewHost = LocalImagePreviewHost.current
     val categories = rememberLoad(Unit) { repo.topicCategories() }
     val showTopBar = ui.showTopAppBar
     val isWaterfall = ui.homeFeedLayout == HOME_FEED_LAYOUT_WATERFALL
@@ -226,6 +229,7 @@ fun HomePage(
                     onOpenPost = { navigator.push(Screen.Post(it)) },
                     onOpenUser = { navigator.push(Screen.User(it)) },
                     onOpenTopic = { navigator.push(Screen.Topic(it.topicId, it.name)) },
+                    onImageClick = { images, index -> imagePreviewHost.show(images, index) },
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 20.dp),
                     listState = feedListState,

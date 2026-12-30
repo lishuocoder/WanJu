@@ -25,6 +25,7 @@ import com.littleblackbox.app.ui.PagedList
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.AppTabRow
 import com.littleblackbox.app.ui.components.BackIconButton
+import com.littleblackbox.app.ui.components.LocalImagePreviewHost
 import com.littleblackbox.app.ui.components.PagedFeedList
 import com.littleblackbox.app.ui.components.collapsibleHeader
 import com.littleblackbox.app.ui.components.nonTopWindowInsets
@@ -43,6 +44,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun TopicDetailPage(topicId: Long, topicName: String, navigator: AppNavigator) {
     val repo = Graph.repo
     var tab by rememberSaveable(topicId) { mutableIntStateOf(0) }
+    // 社区帖子里点击图片同样直接全屏预览（多图可左右滑动），不必先进入帖子
+    val imagePreviewHost = LocalImagePreviewHost.current
 
     val latestPager = remember(topicId) {
         PagedList<LinkItem>(keyOf = { it.linkId }) { key ->
@@ -107,6 +110,7 @@ fun TopicDetailPage(topicId: Long, topicName: String, navigator: AppNavigator) {
                     onOpenPost = { navigator.push(Screen.Post(it)) },
                     onOpenUser = { navigator.push(Screen.User(it)) },
                     onOpenTopic = { navigator.push(Screen.Topic(it.topicId, it.name)) },
+                    onImageClick = { images, index -> imagePreviewHost.show(images, index) },
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp),
                 )

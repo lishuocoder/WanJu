@@ -37,6 +37,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /**
  * 瀑布流帖子卡片：窄卡，封面按帖子 id 稳定分配不同宽高比以形成错落效果，
  * 其余交互（打开帖子 / 作者 / 话题）与列表卡片一致。
+ * [onImageClick] 不为空时，纯图片帖的封面点击直接全屏查看该帖图片（多图可左右滑动）；
+ * 视频帖封面仍进入帖子播放，不在此列。
  */
 @Composable
 fun WaterfallFeedCard(
@@ -45,11 +47,14 @@ fun WaterfallFeedCard(
     modifier: Modifier = Modifier,
     onUserClick: (() -> Unit)? = null,
     onTopicClick: ((Topic) -> Unit)? = null,
+    onImageClick: ((List<String>, Int) -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     val cover = link.cover
     val hasCover = cover.isNotBlank()
     val coverRatio = waterfallCoverAspectRatio(link.linkId)
+    // 封面本身是图片的帖子：点击封面直接全屏预览（从第一张开始），不再先进帖子
+    val openPreviewOnCoverClick = onImageClick != null && waterfallCoverOpensPreview(link)
     Card(modifier = modifier.fillMaxWidth(), onClick = onClick) {
         Column(Modifier.fillMaxWidth()) {
             if (hasCover) {
@@ -57,7 +62,15 @@ fun WaterfallFeedCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(8.dp)
-                        .aspectRatio(coverRatio),
+                        .aspectRatio(coverRatio)
+                        .clip(RoundedCornerShape(10.dp))
+                        .then(
+                            if (openPreviewOnCoverClick) {
+                                Modifier.clickable { onImageClick?.invoke(link.imgs, 0) }
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
                     XImage(
                         url = cover,
@@ -184,3 +197,11 @@ internal fun waterfallCoverAspectRatio(linkId: Long): Float {
         else -> 0.84f
     }
 }
+
+/**
+ * 瀑布流封面点击是否直接打开图片预览：
+ * 纯图片帖（非视频且带图）的封面就是帖子图片，点击直接全屏查看；
+ * 视频帖（封面是视频缩略图，要先看视频）和纯文字帖（没有封面）不走预览。
+ */
+internal fun waterfallCoverOpensPreview(link: LinkItem): Boolean =
+    !link.hasVideo && link.imgs.isNotEmpty()
