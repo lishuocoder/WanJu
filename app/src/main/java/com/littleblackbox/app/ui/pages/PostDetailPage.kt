@@ -27,7 +27,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -126,11 +127,15 @@ import com.littleblackbox.app.ui.components.maxLengthInput
 import com.littleblackbox.app.ui.components.maxLinesInput
 import com.littleblackbox.app.ui.components.needsLogin
 import com.littleblackbox.app.ui.components.nonTopWindowInsets
+import com.littleblackbox.app.ui.components.rememberFloatingBarBlurStyle
 import com.littleblackbox.app.ui.components.rememberHideHeaderConnection
 import com.littleblackbox.app.ui.components.rememberHideHeaderState
 import com.littleblackbox.app.ui.components.rememberToaster
 import com.littleblackbox.app.ui.components.userMessage
 import com.littleblackbox.app.ui.rememberLoad
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -162,7 +167,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** 评论/回复的发送目标：顶级评论 replyId 与 rootId 均为 -1。 */
 private data class ReplyTarget(val replyId: Long, val rootId: Long, val name: String)
 
-/** 底部悬浮评论栏（胶囊 56dp + 上下留白 16dp）额外占用的高度：列表底部多留这一段，最后一条内容才能滚到胶囊上方。 */
+/** 底部悬浮评论栏（胶囊 56dp + 上留白 8dp + 与首页悬浮导航栏一致的底部留白 24dp）额外占用的高度：列表底部多留这一段，最后一条内容才能滚到胶囊上方。 */
 private val POST_FLOATING_BAR_SPACE = 88.dp
 
 
@@ -784,6 +789,10 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
     val isOwner = link != null && !profileUserId.isNullOrBlank() && link.user.userId == profileUserId
     // 评论总数（含本地删除 / 未刷新计数），评论区标题与底部悬浮栏的「转到评论区」按钮共用
     val commentsTotal = detail?.let { maxOf(it.link.commentNum + commentDelta, it.totalFloorNum + commentDelta) } ?: 0
+    // 底部悬浮评论栏磨砂背景：页面内容层作为 Haze 模糊源，两段胶囊对其身后的内容做背景模糊 + 主题色半透明着色
+    val hazeState = rememberHazeState()
+    val hazeInput = remember(hazeState) { HazeInput.Sources(hazeState) }
+    val blurStyle = rememberFloatingBarBlurStyle(MiuixTheme.colorScheme.surfaceContainer)
 
     /** 底部悬浮栏的「转到评论区」：正文页滚到评论区标题（post_header 之后的 comments_title），评论页滚回列表顶部。 */
     fun jumpToComments() {
@@ -902,7 +911,12 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
         contentWindowInsets = nonTopWindowInsets(),
         containerColor = MiuixTheme.colorScheme.surface,
     ) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(inner)
+                .hazeSource(hazeState),
+        ) {
             val current = detail
             val ownerId = link?.user?.userId.orEmpty()
             val visibleFloors = when {
@@ -1146,7 +1160,7 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
             }
         }
     }
-    // 底部悬浮评论栏：收起态胶囊浮在页面底部（正文 / 评论两页共用），背后垫一层自下而上的渐变遮罩让滚动内容柔和淡出；
+    // 底部悬浮评论栏：收起态两段磨砂胶囊浮在页面底部（正文 / 评论两页共用），背后垫一层自下而上的渐变遮罩让滚动内容柔和淡出；
     // 展开评论编辑区（showComposer）时换由 Scaffold 的 bottomBar 承载编辑面板，胶囊隐藏
     if (link != null && loadError == null && !showComposer) {
         val surface = MiuixTheme.colorScheme.surface
@@ -1154,7 +1168,7 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(120.dp)
+                .height(132.dp)
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
@@ -1164,11 +1178,21 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                 )
                 .clearAndSetSemantics { },
         )
+        // 底部留白对齐首页悬浮导航栏：至少 24dp，三键导航等有系统导航栏 inset 时取 inset 高度
+        val navBarBottom = with(LocalDensity.current) {
+            WindowInsets.navigationBars.getBottom(this).toDp()
+        }
         PostFloatingBar(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                .padding(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = 8.dp,
+                    bottom = maxOf(24.dp, navBarBottom),
+                ),
+            hazeInput = hazeInput,
+            blurStyle = blurStyle,
             commentCount = commentsTotal,
             onShowComposer = {
                 if (requireLogin()) {

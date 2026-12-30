@@ -40,6 +40,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 import com.littleblackbox.app.data.XhhEmoji
 import com.littleblackbox.app.data.XhhEmojiGroup
 import com.littleblackbox.app.ui.components.AtMentionPanel
@@ -65,9 +68,11 @@ import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 底部悬浮评论栏（收起态）：胶囊形悬浮底栏（大圆角 + surfaceContainer 底色 + 柔和投影，视觉对齐主界面悬浮导航栏与 AppTabRow），
+ * 底部悬浮评论栏（收起态）：参照小黑盒客户端的磨砂底栏，分成左右两段悬浮胶囊
+ * （大圆角 + surfaceContainer 底色 + 柔和投影 + Haze 磨砂模糊，视觉对齐主界面悬浮导航栏与 AppTabRow），
  * 浮在页面底部上方、正文 / 评论内容从胶囊下方滚过（页面底部另有一层渐变遮罩柔和淡出）。
- * 左侧「说点什么…」输入入口，右侧依次为点赞、收藏、转到评论区（显示评论数，点击由调用方滚动到评论区）。
+ * 左段「说点什么…」输入入口；右段依次为点赞、收藏、转到评论区（显示评论数，点击由调用方滚动到评论区）。
+ * [hazeInput] / [blurStyle] 由调用方提供（页面内容层需标记为模糊源），两个胶囊共用同一套磨砂样式。
  */
 @Composable
 internal fun PostFloatingBar(
@@ -80,31 +85,31 @@ internal fun PostFloatingBar(
     favoured: Boolean,
     favourCount: Int,
     onFavour: () -> Unit,
+    hazeInput: HazeInput,
+    blurStyle: HazeBlurStyle,
     modifier: Modifier = Modifier,
 ) {
     val colors = MiuixTheme.colorScheme
     val capsule = RoundedCornerShape(percent = 50)
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .shadow(elevation = 4.dp, shape = capsule, clip = false)
-            .clip(capsule)
-            .background(colors.surfaceContainer)
-            .padding(horizontal = 6.dp),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 左段：评论输入入口
         Row(
             modifier = Modifier
                 .weight(1f)
-                .height(44.dp)
-                .clip(RoundedCornerShape(50))
-                .background(colors.surfaceContainerHigh)
+                .height(56.dp)
+                .shadow(elevation = 4.dp, shape = capsule, clip = false)
+                .clip(capsule)
+                .background(colors.surfaceContainer)
+                // 磨砂层画在胶囊底色之上、内容之下（与首页悬浮导航栏的层次一致）
+                .hazeBlur(input = hazeInput, style = blurStyle)
                 .clickable(onClick = onShowComposer)
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MiuixIcon(MiuixIcons.Symbol.Edit, null, Modifier.size(16.dp), colors.primary)
+            MiuixIcon(MiuixIcons.Symbol.Edit, null, Modifier.size(18.dp), colors.onBackgroundVariant)
             Spacer(Modifier.width(8.dp))
             Text(
                 text = "说点什么…",
@@ -114,30 +119,40 @@ internal fun PostFloatingBar(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(6.dp))
-        ActionCountButton(
-            symbol = MiuixIcons.Symbol.LikeSelected,
-            contentDescription = "点赞",
-            active = liked,
-            count = likeCount,
-            onClick = onLike,
-        )
-        Spacer(Modifier.width(4.dp))
-        ActionCountButton(
-            symbol = MiuixIcons.Symbol.Starred,
-            contentDescription = "收藏",
-            active = favoured,
-            count = favourCount,
-            onClick = onFavour,
-        )
-        Spacer(Modifier.width(4.dp))
-        ActionCountButton(
-            symbol = MiuixIcons.Symbol.Messages,
-            contentDescription = "转到评论区",
-            active = false,
-            count = commentCount,
-            onClick = onJumpToComments,
-        )
+        Spacer(Modifier.width(8.dp))
+        // 右段：点赞 / 收藏 / 转到评论区
+        Row(
+            modifier = Modifier
+                .height(56.dp)
+                .shadow(elevation = 4.dp, shape = capsule, clip = false)
+                .clip(capsule)
+                .background(colors.surfaceContainer)
+                .hazeBlur(input = hazeInput, style = blurStyle)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ActionCountButton(
+                symbol = MiuixIcons.Symbol.LikeSelected,
+                contentDescription = "点赞",
+                active = liked,
+                count = likeCount,
+                onClick = onLike,
+            )
+            ActionCountButton(
+                symbol = MiuixIcons.Symbol.Starred,
+                contentDescription = "收藏",
+                active = favoured,
+                count = favourCount,
+                onClick = onFavour,
+            )
+            ActionCountButton(
+                symbol = MiuixIcons.Symbol.Messages,
+                contentDescription = "转到评论区",
+                active = false,
+                count = commentCount,
+                onClick = onJumpToComments,
+            )
+        }
     }
 }
 
@@ -370,6 +385,7 @@ private fun ComposerToolButton(
     }
 }
 
+/** 悬浮栏右段操作按钮：图标在上、数字在下（与小黑盒底栏一致）；已激活时图标与数字高亮为主题色。 */
 @Composable
 private fun ActionCountButton(
     symbol: VariableSymbol,
@@ -380,21 +396,19 @@ private fun ActionCountButton(
 ) {
     val colors = MiuixTheme.colorScheme
     val tint = if (active) colors.primary else colors.onBackgroundVariant
-    val background = if (active) colors.tertiaryContainer else colors.surfaceContainerHigh
-    Row(
+    Column(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(background)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        MiuixIcon(symbol, contentDescription, Modifier.size(20.dp), tint)
+        MiuixIcon(symbol, contentDescription, Modifier.size(22.dp), tint)
         if (count > 0) {
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.height(1.dp))
             Text(
                 text = formatCount(count),
-                style = MiuixTheme.textStyles.footnote1,
+                style = MiuixTheme.textStyles.footnote2,
                 color = tint,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,

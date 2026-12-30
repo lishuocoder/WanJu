@@ -58,7 +58,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -83,6 +82,7 @@ import com.littleblackbox.app.ui.components.LocalBottomContentInset
 import com.littleblackbox.app.ui.components.LocalStatusBarScrimController
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.RiskNoticeDialog
+import com.littleblackbox.app.ui.components.rememberFloatingBarBlurStyle
 import com.littleblackbox.app.ui.components.StatusBarScrimController
 import com.littleblackbox.app.ui.components.UpdateAvailableDialog
 import com.littleblackbox.app.ui.components.rememberToaster
@@ -112,8 +112,6 @@ import com.littleblackbox.app.ui.theme.AppTheme
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import kotlinx.coroutines.CancellationException
 import top.yukonga.miuix.kmp.basic.Badge
@@ -622,7 +620,7 @@ private fun MainTabs(
     // 导航栏磨砂背景：内容从导航栏下方穿过，导航栏用 Haze 对身后的内容做背景模糊 + 主题色半透明着色
     val hazeState = rememberHazeState()
     val hazeInput = remember(hazeState) { HazeInput.Sources(hazeState) }
-    val navBarBlurStyle = rememberNavBarBlurStyle(colors.surfaceContainer)
+    val navBarBlurStyle = rememberFloatingBarBlurStyle(colors.surfaceContainer)
     // 普通底部导航栏的实测高度：内容按这个高度在底部留白，避免最后一条内容被导航栏挡住
     var classicBarHeight by remember { mutableStateOf(0.dp) }
     // 普通模式：内容延伸到底部导航栏下方，底部按导航栏高度留白；
@@ -753,34 +751,6 @@ private fun MainTabs(
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * 导航栏磨砂背景样式：背景模糊 + 主题容器色半透明着色（参照 Haze 官方材质的写法）。
- * Android 12+ 为真实背景模糊；更低版本 Haze 不做 RenderEffect 模糊，退化为高不透明度纯色（[HazeColorEffect] 的 fallback），
- * 保证导航栏图标与文字始终清晰可读。
- */
-@Composable
-private fun rememberNavBarBlurStyle(containerColor: Color): HazeBlurStyle {
-    val dark = containerColor.luminance() < 0.5f
-    return remember(containerColor, dark) {
-        HazeBlurStyle {
-            blurRadius(24.dp)
-            backgroundColor(containerColor)
-            colorEffects(
-                listOf(
-                    HazeColorEffect.tint(
-                        containerColor.copy(alpha = if (dark) 0.82f else 0.72f),
-                    ),
-                ),
-            )
-            fallbackColorEffect(
-                HazeColorEffect.tint(
-                    containerColor.copy(alpha = if (dark) 0.94f else 0.90f),
-                ),
-            )
         }
     }
 }
