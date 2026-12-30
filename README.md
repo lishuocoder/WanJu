@@ -24,11 +24,11 @@
 
 ## 功能
 
-底部四个主 Tab：**首页 / 热榜 / 搜索 / 我的**，切换时新页面按 Tab 顺序方向性滑动 + 淡入淡出；二级页面以覆盖层形式压在栈顶（入栈自右滑入、返回向右滑出），回退栈内的页面全部保留在组合中（仅栈顶可见可交互），**返回上一页不会重建刷新**；回退栈用 `rememberSaveable` 保存，进程被系统回收后重建仍能恢复原页面栈。**全应用标签栏统一为胶囊分组样式 `AppTabRow`**（基于 miuix `TabRow`，圆角胶囊 + 投影，选中加粗深色 / 未选中半透明灰，视觉对齐底部悬浮导航栏）。底部导航栏**默认使用胶囊形悬浮导航栏**（可在设置里切换位置或关闭悬浮样式回退为普通整条导航），普通与悬浮两种样式均使用**半透明磨砂背景**，滚动内容从导航栏下方穿过并被背景模糊（Haze 2.3.0，Android 12+ 为真实模糊，更低版本退化为高不透明度主题色）；**开启悬浮导航栏后，页面内容层底部叠加一层自下而上的主题色渐变遮罩**，滚动内容在胶囊附近柔和淡出。**折叠屏展开横屏 / 平板横屏（最短边 ≥ 580dp）自动切换为平行窗口**：左侧（约占 40%，320~420dp）为 Tab 列表，右侧为详情区，未打开内容时显示「选择左侧内容」占位；左侧点选新内容直接替换右侧详情（右侧同样播放进入 / 滑出动画），右侧详情内跳转（相关推荐、用户、话题等）仍按正常回退栈逐级返回。
+底部四个主 Tab：**首页 / 热榜 / 搜索 / 我的**，切换时新页面按 Tab 顺序方向性滑动 + 淡入淡出；二级页面以覆盖层形式压在栈顶（入栈自右滑入、返回向右滑出），回退栈内的页面全部保留在组合中（仅栈顶可见可交互），**返回上一页不会重建刷新**；回退栈用 `rememberSaveable` 保存，进程被系统回收后重建仍能恢复原页面栈。**全应用标签栏统一为胶囊分组样式 `AppTabRow`**（基于 miuix `TabRow`，圆角胶囊 + 投影，选中加粗深色 / 未选中半透明灰，视觉对齐底部悬浮导航栏）。底部导航栏**默认使用胶囊形悬浮导航栏**（可在设置里切换位置或关闭悬浮样式回退为普通整条导航），普通与悬浮两种样式均使用**半透明磨砂背景**，滚动内容从导航栏下方穿过并被背景模糊（Haze 2.3.0，Android 12+ 为真实模糊，更低版本退化为高不透明度主题色）；**开启悬浮导航栏后，页面内容层底部叠加一层自下而上的主题色渐变遮罩**，滚动内容在胶囊附近柔和淡出。**折叠屏展开横屏 / 平板横屏（最短边 ≥ 580dp）自动切换为平行窗口**：左侧（默认约占 40%，320~420dp）为 Tab 列表，右侧为详情区，未打开内容时显示「选择左侧内容」占位；**两栏之间是可拖动的分割线**（1dp 分割线 + 竖向把手，16dp 宽触摸区域，拖动时高亮为主题色），左右拖动实时调整两栏宽度（左栏 260dp ~ 窗口宽度 − 300dp，保证两栏都留得出最小宽度），调整后的宽度会保存，旋转 / 折叠展开后仍保持；左侧点选新内容直接替换右侧详情（右侧同样播放进入 / 滑出动画），右侧详情内跳转（相关推荐、用户、话题等）仍按正常回退栈逐级返回。
 
 | 模块 | 说明 |
 | --- | --- |
-| 首页信息流 | 综合推荐流（`/bbs/app/feeds`）；**在首页再次点击底部「首页」Tab：单击回到顶部，500ms 内连点两次则回到顶部并刷新信息流**；miuix 大标题可折叠顶栏（向上滚动整块收起，内容从透明状态栏下方穿过，状态栏下方由根布局顶部的 Haze 磨砂遮罩虚化透出）+ 自研下拉刷新 + 触底分页，自动过滤广告（`content_type=18`）；**首屏加载展示扫光骨架屏**（分类行骨架 + 信息流卡片骨架，刷新时保留旧列表不闪骨架）；**悬浮刷新按钮（设置里开启「显示悬浮按钮」后）默认隐藏，列表累计向下滑动约两屏（2 × 列表视口高度）后淡入出现，点击刷新信息流并滚回顶部** |
+| 首页信息流 | 综合推荐流（`/bbs/app/feeds`）；**在首页再次点击底部「首页」Tab：单击回到顶部，500ms 内连点两次则回到顶部并刷新信息流**；miuix 大标题可折叠顶栏（向上滚动整块收起，内容从透明状态栏下方穿过，状态栏下方由根布局顶部的自上而下渐变遮罩柔和淡出）+ 自研下拉刷新 + 触底分页，自动过滤广告（`content_type=18`）；**首屏加载展示扫光骨架屏**（分类行骨架 + 信息流卡片骨架，刷新时保留旧列表不闪骨架）；**悬浮刷新按钮（设置里开启「显示悬浮按钮」后）默认隐藏，列表累计向下滑动约两屏（2 × 列表视口高度）后淡入出现，点击刷新信息流并滚回顶部** |
 | 首页分类行 | 顶栏下方一行横向滚动的「圆角图标 + 名称」话题入口（`/bbs/app/topic/categories`），点击进入话题详情；**图标优先取接口 `small_pic_url`（部分社区的 `pic_url` 是横向纹理底图而非图标），缺失时回退 `pic_url`；图片加载失败时显示按名称取色的首字占位，不会出现空白方块**；首项固定为「全部」进入全部分类二级页；**作为信息流列表的第一项（`PagedFeedList` 的 `header` 插槽），和帖子一起滚动：上滑时随内容滚出屏幕、回滚时一起回来，不再单独收起 / 恢复；加载 / 错误 / 空态时仍显示在占位内容上方；设置里关闭顶栏时分类行自行避让状态栏** |
 | 全部分类 | 按分区网格展示全部话题，点击进入话题详情 |
 | 话题详情 | 「最新」（`/bbs/app/topic/feeds`，offset 翻页）+「头条」（`/bbs/app/topic/feeds/news`，`lastval` 游标翻页）双 Tab |
@@ -45,7 +45,7 @@
 | 收藏夹 | 顶部为胶囊标签栏 `AppTabRow`：**内容**（全部收藏内容）/ **插眼**（我插眼过的帖子）/ **收藏夹**（收藏夹管理与新建、重命名入口）；内容以参考小黑盒样式的大卡片展示（作者行 + 等级、标题、摘要、图片拼图 / 视频封面、话题胶囊与日期、评论与点赞数，右上角「…」可取消收藏）；**「插眼」Tab 展示插眼过的帖子列表（走评论列表接口 `only_cy=1`），每条在卡片上方显示「插眼于 时间 · 留言」，支持下拉刷新与游标分页**；收藏帖子时可选择目标收藏夹并现场新建 |
 | 我的关注 | 关注用户头像横排（按最近活跃排序）+ 聚合关注的人发布的动态流：按 `lastval` 游标并发拉取多用户动态、按 `linkid` 去重、按发布时间倒序，支持下拉刷新、触底加载与到底提示 |
 | 登录 | 双 Tab：**手机验证码登录（暂未开放：入口与界面保留，表单控件禁用并在面板内提示后续开发，不发起发送 / 登录请求；`LoginPage.kt` 的 `SmsLoginEnabled = false`，后续开放改回 `true` 即可恢复）**与 **扫码登录**（`/account/get_qrcode_url/` 获取二维码，zxing 本地渲染 + 每 2 秒轮询 `/account/qr_state/`） |
-| 设置 | **界面布局**：显示顶栏、显示底部导航栏、导航栏样式（图标和文字 / 仅图标 / 图标和选中文字，普通导航栏时显示）、显示导航角标、使用悬浮导航栏（**默认开启**，关闭则回退为普通整条导航栏）、悬浮导航栏位置（默认居中 / 靠左 / 靠右）、显示悬浮工具栏（刷新信息流 / 我的关注 / 设置）、显示悬浮按钮及位置（靠左 / 居中 / 靠右）、显示 FPS 监视器；**外观**：主题模式（跟随系统 / 浅色 / 深色），**全应用沉浸式状态栏（edge-to-edge，可折叠顶栏收起后内容绘制到透明状态栏下方、顶部叠 Haze 磨砂遮罩，固定顶栏 / 搜索栏自行避让状态栏，状态栏 / 导航栏图标明暗随当前主题动态切换）**；**阅读体验**：正文字号 14~26sp（默认 16）、行高 1.20~2.40 倍（默认 1.76）、段落间距 8~40dp（默认 20），**三个滑块上方有实时预览区**（按当前字号 / 行高 / 段间距渲染标题与两段示例文字），右上角「一键重置」恢复默认 16 / 1.76 / 20（已是默认值时置灰不可点）；滑块带刻度点，拖动松手即保存并即时作用于帖子正文（全局字体未实现，见已知限制）；**账号**：登录 / 切换账号、清除本地登录信息；**关于**：版本与免责声明 |
+| 设置 | **界面布局**：显示顶栏、显示底部导航栏、导航栏样式（图标和文字 / 仅图标 / 图标和选中文字，普通导航栏时显示）、显示导航角标、使用悬浮导航栏（**默认开启**，关闭则回退为普通整条导航栏）、悬浮导航栏位置（默认居中 / 靠左 / 靠右）、显示悬浮工具栏（刷新信息流 / 我的关注 / 设置）、显示悬浮按钮及位置（靠左 / 居中 / 靠右）、显示 FPS 监视器；**外观**：主题模式（跟随系统 / 浅色 / 深色），**全应用沉浸式状态栏（edge-to-edge，可折叠顶栏收起后内容绘制到透明状态栏下方、顶部叠自上而下的主题色渐变遮罩，固定顶栏 / 搜索栏自行避让状态栏，状态栏 / 导航栏图标明暗随当前主题动态切换）**；**阅读体验**：正文字号 14~26sp（默认 16）、行高 1.20~2.40 倍（默认 1.76）、段落间距 8~40dp（默认 20），**三个滑块上方有实时预览区**（按当前字号 / 行高 / 段间距渲染标题与两段示例文字），右上角「一键重置」恢复默认 16 / 1.76 / 20（已是默认值时置灰不可点）；滑块带刻度点，拖动松手即保存并即时作用于帖子正文（全局字体未实现，见已知限制）；**账号**：登录 / 切换账号、清除本地登录信息；**关于**：版本与免责声明 |
 
 > 信息流卡片、帖子标题与正文、评论、消息中心、搜索结果与用户签名统一由 `EmojiText` 渲染小黑盒表情包：启动后拉取 `/bbs/app/api/emojis/list` 并建立表情查表（`[cube_xxx]` 归一化为 `[xxx]`、分组前缀、图片名等多类别名），`type == 2` 的大号表情按约 2.2 倍字号放大显示；接口失败或未命中时回退为纯文字（`[cube_xxx]` 显示为 `[xxx]`）。
 >
@@ -55,10 +55,10 @@
 
 - Kotlin 2.5.0 / AGP 9.5.3 / Gradle 9.9.4，`compileSdk 37`（minor 2）、`minSdk 24`
 - Compose Multiplatform 1.13.0
-- 沉浸式状态栏：`MainActivity` 调用 `enableEdgeToEdge()`；可折叠顶栏（`collapsibleHeader`）收起时高度归 0，内容绘制到透明状态栏下方；`AppRoot` 根布局顶部叠一层 Haze 磨砂遮罩（`hazeSource` 在内容层、遮罩为兄弟节点，模糊半径 20dp + 主题色轻着色；`StatusBarScrimController` 供评论编辑遮罩、全屏图片 / 视频临时隐藏它）；各页 `Scaffold` 使用 `nonTopWindowInsets()` 不再给状态栏留 top inset，固定顶栏 / 搜索栏用 `statusBarsPadding()` 自行避让；`AppTheme` 通过 `WindowCompat.getInsetsController` 按当前主题动态设置状态栏 / 导航栏图标明暗（`themes.xml` 不再写死浅色图标），全屏视频用 `ForceStatusBarIcons(false)` 强制白图标
+- 沉浸式状态栏：`MainActivity` 调用 `enableEdgeToEdge()`；可折叠顶栏（`collapsibleHeader`）收起时高度归 0，内容绘制到透明状态栏下方；`AppRoot` 根布局顶部叠一层自上而下的渐变遮罩（高度 = 状态栏高度 + 24dp 渐隐：状态栏内为不透明页面底色、向下渐变到透明，与底部悬浮导航栏的自下而上渐变呼应；`StatusBarScrimController` 供评论编辑遮罩、全屏图片 / 视频临时隐藏它）；各页 `Scaffold` 使用 `nonTopWindowInsets()` 不再给状态栏留 top inset，固定顶栏 / 搜索栏用 `statusBarsPadding()` 自行避让；`AppTheme` 通过 `WindowCompat.getInsetsController` 按当前主题动态设置状态栏 / 导航栏图标明暗（`themes.xml` 不再写死浅色图标），全屏视频用 `ForceStatusBarIcons(false)` 强制白图标
 - [miuix](https://github.com/compose-miuix-ui/miuix) `0.9.5-rc06`：`miuix-ui`、`miuix-preference`、`miuix-icons-symbol`
 - OkHttp 5 + kotlinx-serialization-json（网络与解析，手写解析层，不依赖业务 SDK）
-- Coil 3（图片加载，含 `coil-gif`：Android 9+ 使用系统 `AnimatedImageDecoder`、低版本回退 `GifDecoder`，支持 GIF / 动态 WebP 动图）、zxing core（二维码生成）、Haze 2.3.0（`dev.chrisbanes.haze:haze` + `haze-blur`，底部导航栏与顶部状态栏磨砂背景模糊）
+- Coil 3（图片加载，含 `coil-gif`：Android 9+ 使用系统 `AnimatedImageDecoder`、低版本回退 `GifDecoder`，支持 GIF / 动态 WebP 动图）、zxing core（二维码生成）、Haze 2.3.0（`dev.chrisbanes.haze:haze` + `haze-blur`，仅用于底部导航栏的磨砂背景模糊；顶部状态栏为纯渐变遮罩，不再使用模糊）
 - 状态管理不依赖 ViewModel：`PagedList` 分页状态机 + Compose 状态提升；导航为自实现的轻量回退栈（`rememberSaveable` 保存），切换动画由 `NavTransitions`（`pushCount` / 正在退出的页面）驱动
 - 凭据保护：Android Keystore AES-256-GCM；离线回退：GET 响应磁盘缓存；CI：GitHub Actions（`.github/workflows/ci.yml`，单测 + Debug 构建）
 - 检查更新：`data/UpdateChecker.kt` 直接请求 GitHub `releases/latest`（匿名只读，跳过 draft / prerelease），解析 `tag_name` 后与 `BuildConfig.VERSION_NAME` 做语义化版本比较（支持 `v` 前缀、省略补丁号与预发布后缀）；发现新版本时弹窗提供「前往下载」打开 <https://github.com/lishuocoder/WanJu/releases>
@@ -98,12 +98,12 @@ app/src/main/java/com/littleblackbox/app/
 │   └── Graph.kt                # 全局依赖容器（登录态、收藏 / 草稿变更版本号）
 └── ui/
     ├── AppRoot.kt              # 根界面：四个主 Tab（AnimatedContent 切换动画）+ 二级页栈（保活，入栈/返回动画）+
-    │                           # 平行窗口双栏（折叠屏/平板横屏）+ 底部导航栏磨砂模糊 + 返回键处理 + FPS 监视器
+    │                           # 平行窗口双栏（折叠屏/平板横屏，中间分割线可拖动调宽）+ 顶部渐变遮罩 + 底部导航栏磨砂模糊 + 返回键处理 + FPS 监视器
     ├── Screen.kt               # 二级页面定义与导航器（clearStackOnPush 清栈入栈）+ 切换动画共享状态 NavTransitions
     ├── PagedList.kt            # 通用分页状态机
     ├── LoadState.kt            # 一次性加载状态
     ├── theme/AppTheme.kt       # miuix 主题（浅色/深色/跟随系统）+ 状态栏 / 导航栏图标明暗自适应 + ForceStatusBarIcons
-    ├── components/             # 通用组件：AppTabRow（胶囊标签栏，基于 miuix TabRow，视觉对齐底部悬浮导航栏）、EmojiText、EmojiPicker（表情选择面板 + TextFieldState 光标处插入）、PullRefresh（自研下拉刷新）、StatusBarScrim（顶部磨砂遮罩的抑制控制）、FavPostCard（收藏内容大卡片与图片拼图）、
+    ├── components/             # 通用组件：AppTabRow（胶囊标签栏，基于 miuix TabRow，视觉对齐底部悬浮导航栏）、EmojiText、EmojiPicker（表情选择面板 + TextFieldState 光标处插入）、PullRefresh（自研下拉刷新）、StatusBarScrim（顶部渐变遮罩的抑制控制）、FavPostCard（收藏内容大卡片与图片拼图）、
     │                           # HeaderHide（顶栏滚动收起：顶栏整块收起 / 恢复，收起后高度归 0）、PageChrome（SubPageScaffold + nonTopWindowInsets）、Skeleton（扫光骨架屏：分类行 / 信息流卡片 / 列表）、
     │                           # FeedCard、PagedFeedList（支持 header 头部插槽，首页分类行挂在上面随列表滚动）、封面图、头像、等级徽标、二维码、
     │                           # 图片全屏预览（双击 / 双指缩放 / 放大拖动 / 保存到相册）、视频播放覆盖层（VideoPlayer）、分享海报绘制（SharePoster）、
@@ -132,7 +132,7 @@ app/src/main/java/com/littleblackbox/app/
    # 或已安装 Gradle 9.9.4 时：
    gradle :app:assembleDebug
    ```
-3. 运行单元测试（`hkey` / `_rnd` 签名向量 `XhhSignerTest` 6 个、COS 签名 `XhhCosSignerTest` 1 个、响应解析与图片格式识别 `XhhParsersTest` 39 个（含搜索热榜图文条目 / 搜索发现 / 收藏总数 `cy_fav_num` 优先与回退 / 收藏夹 `has_next` 分页 / 正文内嵌 `<img>` 与图下说明解析 / 分类图标 `small_pic_url` 优先与回退 / 粉丝列表容器与总数兼容 / 插眼列表解析与 `link.id` 归一）、发帖表单与站内转载链接 `XhhPublishFormTest` 12 个（默认字段基线、text / img 段与宽高、草稿 `draft=1` / 正式发布不带 `draft`、编辑 `edit=1&link_id`、发布设置全字段、转载来源站外 `source` / 站内 `intrasite_source_link_id` / 原创不带来源、`post_type=2` 才带计划与封面、话题名清洗去重、`extractIntrasiteLinkId` 路径与查询两种形态）、发帖编辑器与草稿箱解析 `XhhEditorParsersTest` 11 个（社区 / 话题标签混排拆分、`edit/info` 发布设置回填与非法值兜底、`topic/index` 发布设置能力、草稿条目字段与 `total_page` / `has_more` / `no_more` 分页）、评论发表与点赞表单 `XhhCommentFormTest` 5 个（无图不传 `imgs`、多图 `;` 连接、点赞 `support_type` 1 点赞 / 2 取消）、表情解析与切分 `EmojiTest` 14 个（新增 `emojiInsertToken` 分组前缀 / 回退 / 查表命中）、回退栈编解码 `ScreenEncodingTest` 4 个（含 `Screen.Game` 往返）、导航器与切换动画状态 `AppNavigatorTest` 13 个、GET 响应缓存 `ResponseCacheTest` 4 个、浏览历史合并去重 `BrowseHistoryTest` 3 个、分享链接 `PostShareUrlTest` 2 个（api 域名 share_url 提取 hash `link_id` / 回退数字 id）、检查更新 `UpdateCheckerTest` 3 个（Release JSON 解析、忽略 draft / prerelease、语义化版本比较）、评论删除本地移除 `PostDetailCommentRemovalTest` 6 个（删除楼层 / 楼中楼回复、`totalFloorNum` 与 `childNum` 同步、边界不越界）、新功能解析 `NewFeaturesParsersTest` 10 个（举报原因字符串 / 对象数组、作者信息与拉黑状态、@用户候选去重、云浏览历史三类条目与 `hasMore`、官方消息入口与大图标记、官方消息 `protocol` 跳转解析、游戏详情字段 / 媒体 / 标签 / 奖项 / 相似游戏、`bind_follow` 关注兜底、话题 `app_id` 与 `game.app_id` 两种形态、举报表单字段互斥）、`@` 片段识别 `AtMentionTest` 4 个（开头或空白后的 `@`、光标位置、邮箱与已结束片段忽略、20 字上限）、浏览历史分组与跳转 `HistoryGroupingTest` 5 个（今天 / 昨天 / 当年 / 跨年标题、秒与毫秒时间戳、相邻同日分组、无时间戳跳过标题、点击目标映射），共 142 个用例）：
+3. 运行单元测试（`hkey` / `_rnd` 签名向量 `XhhSignerTest` 6 个、COS 签名 `XhhCosSignerTest` 1 个、响应解析与图片格式识别 `XhhParsersTest` 39 个（含搜索热榜图文条目 / 搜索发现 / 收藏总数 `cy_fav_num` 优先与回退 / 收藏夹 `has_next` 分页 / 正文内嵌 `<img>` 与图下说明解析 / 分类图标 `small_pic_url` 优先与回退 / 粉丝列表容器与总数兼容 / 插眼列表解析与 `link.id` 归一）、发帖表单与站内转载链接 `XhhPublishFormTest` 12 个（默认字段基线、text / img 段与宽高、草稿 `draft=1` / 正式发布不带 `draft`、编辑 `edit=1&link_id`、发布设置全字段、转载来源站外 `source` / 站内 `intrasite_source_link_id` / 原创不带来源、`post_type=2` 才带计划与封面、话题名清洗去重、`extractIntrasiteLinkId` 路径与查询两种形态）、发帖编辑器与草稿箱解析 `XhhEditorParsersTest` 11 个（社区 / 话题标签混排拆分、`edit/info` 发布设置回填与非法值兜底、`topic/index` 发布设置能力、草稿条目字段与 `total_page` / `has_more` / `no_more` 分页）、评论发表与点赞表单 `XhhCommentFormTest` 5 个（无图不传 `imgs`、多图 `;` 连接、点赞 `support_type` 1 点赞 / 2 取消）、表情解析与切分 `EmojiTest` 14 个（新增 `emojiInsertToken` 分组前缀 / 回退 / 查表命中）、回退栈编解码 `ScreenEncodingTest` 4 个（含 `Screen.Game` 往返）、导航器与切换动画状态 `AppNavigatorTest` 13 个、GET 响应缓存 `ResponseCacheTest` 4 个、浏览历史合并去重 `BrowseHistoryTest` 3 个、分享链接 `PostShareUrlTest` 2 个（api 域名 share_url 提取 hash `link_id` / 回退数字 id）、检查更新 `UpdateCheckerTest` 3 个（Release JSON 解析、忽略 draft / prerelease、语义化版本比较）、评论删除本地移除 `PostDetailCommentRemovalTest` 6 个（删除楼层 / 楼中楼回复、`totalFloorNum` 与 `childNum` 同步、边界不越界）、新功能解析 `NewFeaturesParsersTest` 10 个（举报原因字符串 / 对象数组、作者信息与拉黑状态、@用户候选去重、云浏览历史三类条目与 `hasMore`、官方消息入口与大图标记、官方消息 `protocol` 跳转解析、游戏详情字段 / 媒体 / 标签 / 奖项 / 相似游戏、`bind_follow` 关注兜底、话题 `app_id` 与 `game.app_id` 两种形态、举报表单字段互斥）、`@` 片段识别 `AtMentionTest` 4 个（开头或空白后的 `@`、光标位置、邮箱与已结束片段忽略、20 字上限）、浏览历史分组与跳转 `HistoryGroupingTest` 5 个（今天 / 昨天 / 当年 / 跨年标题、秒与毫秒时间戳、相邻同日分组、无时间戳跳过标题、点击目标映射）、平行窗口分栏宽度 `ParallelSplitTest` 4 个（默认 40% 夹在 320~420dp、自定义宽度夹在左 260dp / 右 300dp、窄窗口对半、范围边界），共 146 个用例）：
    ```bash
    ./gradlew :app:testDebugUnitTest
    ```
@@ -184,7 +184,7 @@ app/src/main/java/com/littleblackbox/app/
 - GET 响应缓存在请求失败时回退，不区分接口新鲜度（最长 7 天），写操作不缓存也不回退；缓存读写、Cookie 加密与明文迁移、回退栈恢复、`TextFieldState` 新输入框、图片查看器主题底色与无障碍描述（头像 / 封面 / 九宫格 / 勋章）均只经过编译、单测与代码走查，**未在真机上实测**；
 - 推荐流为非确定性接口，下拉刷新后内容会变化属正常现象；
 - 表情包查表按网页端规则做了多键兼容（`[cube_xxx]`、`[xxx]`、`分组_code`、图片名等），但表情接口字段与图片域名（`imgheybox.max-c.com` / `cdn.max-c.com`）**未在真机上逐一核对**；未命中或接口失败时回退为纯文字，不会崩溃；
-- 自研下拉刷新与沉浸式状态栏已通过编译、单测与**真机实测**（浅色 / 深色下首页、热榜、搜索、我的、帖子详情、二级页的顶栏收起与状态栏磨砂遮罩，评论编辑遮罩 / 图片预览 / 全屏视频覆盖状态栏，关闭「显示顶栏」后的页面顶部避让，首页分类行随列表滚动与回滚、下拉刷新、滚动中点击分类入口）：状态栏磨砂为 Haze 真实模糊（Android 12+），更低版本退化为高不透明度主题色；**全屏视频覆盖层的白色状态栏图标未在真机截图核对**；下拉回弹手感与悬浮模式位置以真机实际操作感受为准；
+- 自研下拉刷新与沉浸式状态栏已通过编译、单测与**真机实测**（浅色 / 深色下首页、热榜、搜索、我的、帖子详情、二级页的顶栏收起与状态栏磨砂遮罩，评论编辑遮罩 / 图片预览 / 全屏视频覆盖状态栏，关闭「显示顶栏」后的页面顶部避让，首页分类行随列表滚动与回滚、下拉刷新、滚动中点击分类入口）：顶部状态栏现为自上而下渐变遮罩（不再使用 Haze 模糊，底部导航栏的磨砂模糊保留），已在折叠屏展开（2364×1672）与竖屏单栏下截图核对滚动时内容在状态栏下方柔和淡出；**平行窗口分割线拖动调宽已在折叠屏展开状态下真机实测**（向右拖动后左栏变宽、右侧详情区相应收窄，拖动时高亮主题色）；**全屏视频覆盖层的白色状态栏图标未在真机截图核对**；下拉回弹手感与悬浮模式位置以真机实际操作感受为准；
 - 二级页面覆盖层曾因在 `pointerInput` 中消费全部触摸事件，导致子级滚动组件（帖子详情等列表）在慢速起手时被判「手势被他人消费」而滑不动；现已改为只占位、不消费事件（防止触摸穿透到下层 Tab）。该修复依据 Compose 1.13 手势分发源码分析，**未在真机上实测**；
 - 首页悬浮工具栏 / 悬浮按钮 / 导航角标 / FPS 监视器默认关闭，需在「我的 → 设置 → 界面布局」中手动开启；其中导航角标目前仅加在「首页」标签上；
 - 图片保存到相册：Android 10+ 通过 MediaStore 写入 `Pictures/玩聚`（无需权限），Android 9 及以下写公共 `Pictures/玩聚` 目录并申请 `WRITE_EXTERNAL_STORAGE`（Manifest 已限制 `maxSdkVersion=28`）；**未在真机上实测保存结果与相册可见性**；

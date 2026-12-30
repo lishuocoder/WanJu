@@ -12,6 +12,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -37,11 +40,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -59,8 +64,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.littleblackbox.app.data.Graph
 import com.littleblackbox.app.data.LinkItem
@@ -139,6 +147,33 @@ private fun rememberParallelWindowEnabled(): Boolean {
     return config.smallestScreenWidthDp >= 580 && config.screenWidthDp > config.screenHeightDp
 }
 
+/** 顶部状态栏渐变遮罩在状态栏高度之外向下延伸的渐隐高度。 */
+private val STATUS_BAR_GRADIENT_EXTRA = 24.dp
+
+/** 平行窗口左右分栏可拖动的最小宽度：左栏 / 右栏各保留的最小宽度。 */
+private val PARALLEL_MIN_LEFT_WIDTH = 260.dp
+private val PARALLEL_MIN_RIGHT_WIDTH = 300.dp
+
+/**
+ * 平行窗口左侧栏宽度：
+ * 未手动拖动过分割线（[customWidth] 为 null）时按窗口宽度的 40% 取值并限制在 320~420dp；
+ * 拖动后使用 [customWidth]，但始终限制在 [parallelLeftWidthRange] 范围内，保证左右两栏都留得出最小宽度。
+ */
+internal fun parallelLeftWidth(totalWidth: Dp, customWidth: Dp? = null): Dp {
+    if (totalWidth <= 0.dp) return 0.dp
+    val range = parallelLeftWidthRange(totalWidth)
+    val desired = customWidth ?: (totalWidth * 0.4f).coerceIn(320.dp, 420.dp)
+    return desired.coerceIn(range.start, range.endInclusive)
+}
+
+/** 平行窗口左侧栏可拖动到的宽度范围（左栏不少于 [PARALLEL_MIN_LEFT_WIDTH]，右栏不少于 [PARALLEL_MIN_RIGHT_WIDTH]）。 */
+internal fun parallelLeftWidthRange(totalWidth: Dp): ClosedRange<Dp> {
+    if (totalWidth <= 0.dp) return 0.dp..0.dp
+    val minLeft = PARALLEL_MIN_LEFT_WIDTH.coerceAtMost(totalWidth / 2)
+    val maxLeft = (totalWidth - PARALLEL_MIN_RIGHT_WIDTH).coerceAtLeast(minLeft)
+    return minLeft..maxLeft
+}
+
 /**
  * 应用根界面：
  * - 四个主 Tab（首页 / 热榜 / 搜索 / 我的），切换时按 Tab 顺序方向性滑动 + 淡入淡出；
@@ -148,7 +183,9 @@ private fun rememberParallelWindowEnabled(): Boolean {
  * - 返回键优先关闭栈顶二级页面，其次回到首页 Tab；
  * - 启动时若本地存在登录 Cookie，则静默恢复账号资料；
  * - 顶栏 / 底部导航栏（普通或悬浮）/ 导航角标 / FPS 监视器由「设置 → 界面布局」控制；
- *   两种底部导航栏都使用半透明磨砂背景（Haze 背景模糊），内容从导航栏下方穿过。
+ *   两种底部导航栏都使用半透明磨砂背景（Haze 背景模糊），内容从导航栏下方穿过；
+ *   顶部状态栏为「页面底色 → 透明」的竖向渐变遮罩（与底部悬浮导航栏的上渐变呼应）；
+ *   折叠屏 / 平板横屏的平行窗口中间有可拖动的分割线，可左右拖动调整两栏宽度。
  */
 @Composable
 fun AppRoot() {
@@ -198,15 +235,13 @@ fun AppRoot() {
     }
 
     val parallel = rememberParallelWindowEnabled()
-    // 状态栏磨砂遮罩的显隐控制器：全屏视频、评论编辑遮罩等需要自己接管状态栏区域时临时隐藏遮罩
+    // 平行窗口左侧栏宽度（dp，0f 表示跟随默认 40% 比例）；拖动中间分割线后保存用户手动调整的宽度
+    var splitLeftWidthDp by rememberSaveable { mutableFloatStateOf(0f) }
+    // 顶部状态栏渐变遮罩的显隐控制器：全屏视频、评论编辑遮罩等需要自己接管状态栏区域时临时隐藏遮罩
     val scrimController = remember { StatusBarScrimController() }
 
     AppTheme(themeMode = session.themeMode) {
-        // 状态栏磨砂遮罩：内容层整体作为 Haze 背景源，滚动时从透明状态栏下方穿过的内容被背景模糊 + 主题色着色，
-        // 保证系统状态栏图标始终清晰可读；未滚动时下方是与页面一致的纯色底，模糊 + 同色着色后与页面无缝衔接
-        val statusBarHazeState = rememberHazeState()
-        val statusBarHazeInput = remember(statusBarHazeState) { HazeInput.Sources(statusBarHazeState) }
-        val statusBarBlurStyle = rememberStatusBarScrimStyle(MiuixTheme.colorScheme.surface)
+        // 顶部状态栏渐变遮罩的高度：状态栏本身的高度（含挖孔区域）
         val statusBarTop = WindowInsets.systemBars
             .union(WindowInsets.displayCutout)
             .asPaddingValues()
@@ -228,11 +263,11 @@ fun AppRoot() {
                     .padding(innerPadding)
                     .background(MiuixTheme.colorScheme.surface),
             ) {
-            // 左栏宽度：平行窗口下约占 40%，限制在 320~420dp；单栏时占满整个窗口
-            val leftWidth = if (parallel) (maxWidth * 0.4f).coerceIn(320.dp, 420.dp) else maxWidth
-            // 内容层（主 Tab + 二级页覆盖层）整体作为状态栏磨砂遮罩的背景源；
-            // 遮罩是它的兄弟节点、画在其上，避免效果节点处在背景源内部引起递归采样
-            Box(Modifier.fillMaxSize().hazeSource(statusBarHazeState)) {
+            // 左栏宽度：平行窗口下默认约占 40%（限制在 320~420dp），拖动中间分割线后按用户调整的宽度显示（夹在允许范围内）；单栏时占满整个窗口
+            val leftWidth = if (parallel) parallelLeftWidth(maxWidth, splitLeftWidthDp.takeIf { it > 0f }?.dp) else maxWidth
+            val splitRange = parallelLeftWidthRange(maxWidth)
+            // 内容层（主 Tab + 二级页覆盖层）
+            Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(leftWidth).fillMaxHeight()) {
                     MainTabs(
@@ -246,11 +281,12 @@ fun AppRoot() {
                     )
                 }
                 if (parallel) {
-                    Box(
-                        Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(MiuixTheme.colorScheme.dividerLine),
+                    ParallelSplitDivider(
+                        onDragBy = { delta ->
+                            val base = splitLeftWidthDp.takeIf { it > 0f }?.dp ?: leftWidth
+                            val next = (base + delta).coerceIn(splitRange.start, splitRange.endInclusive)
+                            splitLeftWidthDp = next.value
+                        },
                     )
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         // 空态占位始终垫在最底层：详情页滑入 / 滑出时能透出占位提示（有详情页时对无障碍隐藏）
@@ -279,14 +315,24 @@ fun AppRoot() {
             }
             }
 
-            // 状态栏磨砂遮罩：只铺满状态栏高度，不拦截触摸（普通 Box 不处理指针事件）
+            // 顶部状态栏渐变遮罩：状态栏高度内为页面底色，向下多延伸一小段渐隐到透明，
+            // 让滚到状态栏下方的内容柔和淡出（与底部悬浮导航栏的上渐变呼应）；不拦截触摸
             if (statusBarTop > 0.dp && scrimController.visible) {
+                val scrimHeight = statusBarTop + STATUS_BAR_GRADIENT_EXTRA
+                val solidStop = (statusBarTop / scrimHeight).coerceIn(0f, 1f)
+                val surface = MiuixTheme.colorScheme.surface
                 Box(
                     Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .height(statusBarTop)
-                        .hazeBlur(input = statusBarHazeInput, style = statusBarBlurStyle)
+                        .height(scrimHeight)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to surface,
+                                solidStop to surface,
+                                1f to Color.Transparent,
+                            ),
+                        )
                         .clearAndSetSemantics { },
                 )
             }
@@ -676,29 +722,47 @@ private fun rememberNavBarBlurStyle(containerColor: Color): HazeBlurStyle {
 }
 
 /**
- * 顶部状态栏磨砂遮罩样式：比底部导航栏更轻的着色，让从状态栏下方穿过的内容仍能透出模糊的色块 / 轮廓，
- * 同时用主题色把整体压向页面底色、保证系统状态栏图标（随主题明暗切换）始终清晰可读。
+ * 平行窗口左右分栏之间的分割线：视觉上是一条 1dp 分割线 + 竖向小把手，
+ * 整条 16dp 宽的触摸区域可左右拖动；拖动时分割线与把手高亮为主题色，松手恢复，用来调整左右两栏的宽度。
  */
 @Composable
-private fun rememberStatusBarScrimStyle(containerColor: Color): HazeBlurStyle {
-    val dark = containerColor.luminance() < 0.5f
-    return remember(containerColor, dark) {
-        HazeBlurStyle {
-            blurRadius(20.dp)
-            backgroundColor(containerColor)
-            colorEffects(
-                listOf(
-                    HazeColorEffect.tint(
-                        containerColor.copy(alpha = if (dark) 0.70f else 0.52f),
-                    ),
-                ),
+private fun ParallelSplitDivider(
+    onDragBy: (Dp) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiuixTheme.colorScheme
+    val density = LocalDensity.current
+    var dragging by remember { mutableStateOf(false) }
+    val currentOnDragBy by rememberUpdatedState(onDragBy)
+    val dragState = rememberDraggableState { deltaPx ->
+        currentOnDragBy(with(density) { deltaPx.toDp() })
+    }
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .width(16.dp)
+            .draggable(
+                state = dragState,
+                orientation = Orientation.Horizontal,
+                onDragStarted = { dragging = true },
+                onDragStopped = { dragging = false },
             )
-            fallbackColorEffect(
-                HazeColorEffect.tint(
-                    containerColor.copy(alpha = if (dark) 0.92f else 0.86f),
-                ),
-            )
-        }
+            .semantics { contentDescription = "左右拖动调整分栏宽度" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .width(if (dragging) 2.dp else 1.dp)
+                .background(if (dragging) colors.primary else colors.dividerLine),
+        )
+        Box(
+            Modifier
+                .width(if (dragging) 5.dp else 4.dp)
+                .height(40.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (dragging) colors.primary else colors.dividerLine),
+        )
     }
 }
 

@@ -12,9 +12,14 @@
 - **游戏详情页**：新增 `Screen.Game` 路由与 `GameDetailPage`：读取 `/game/get_game_detail/`（`console` 类型走 `/game/console/get_game_detail/`，`mobile` 走 `/game/mobile/get_game_detail/`），展示图标、中英文名、评分与评价说明、关注人数与关注 / 取关、奖项、免费 / 平台 / 标签胶囊、发行时间 / 开发商 / 发行商 / 价格信息卡、可展开简介、截图横滑（全屏预览可缩放）/ 视频（应用内播放）、相似游戏推荐与关联社区；关注 / 取关走 `/account/follow_game/` / `/account/unfollow_game/`（表单 `steam_appid` + `source=link`）；入口为帖子话题胶囊（话题带 `app_id`）、搜索热榜的游戏条目、云浏览历史里的游戏记录与相似游戏
 - 举报 / 作者卡片 / @用户 / 云浏览历史 / 官方消息 / 游戏详情的解析与纯函数均有单元测试覆盖；登录态写操作（举报提交、拉黑、关注游戏等）按网页端 JS 参数实现，**尚未在真机登录态回归**
 
+### 调整
+
+- **顶部状态栏改为自上而下渐变遮罩**：去掉根布局顶部的 Haze 磨砂遮罩（删除状态栏用的 `hazeSource` / `hazeBlur` / `rememberStatusBarScrimStyle`），改为状态栏高度内为不透明页面底色、向下多延伸 24dp 渐隐到透明的竖向渐变（与底部悬浮导航栏的自下而上渐变呼应）；显隐仍由 `StatusBarScrimController` 控制（全屏视频、评论编辑遮罩、图片预览临时隐藏），底部导航栏的磨砂模糊保持不变
+- **折叠屏 / 平板横屏的平行窗口分割线可拖动调宽**：左右两栏中间由固定的 1dp 分割线改为 16dp 宽触摸区域（1dp 分割线 + 竖向把手，拖动时高亮为主题色），左右拖动实时调整左栏宽度（`parallelLeftWidth` / `parallelLeftWidthRange`：左栏 260dp ~ 窗口宽度 − 300dp，默认仍为 40% 并夹在 320~420dp），宽度用 `rememberSaveable` 保存
+
 ### 测试
 
-- 新增 `NewFeaturesParsersTest` 10 个用例（举报原因字符串 / 对象数组、作者信息与拉黑状态、@用户候选去重、云浏览历史三类条目与 `hasMore`、官方消息入口与大图标记、官方消息 `protocol` 跳转解析、游戏详情字段 / 媒体 / 标签 / 奖项 / 相似游戏、`bind_follow` 关注兜底、话题 `app_id` 与 `game.app_id` 两种形态、举报表单字段互斥）、`AtMentionTest` 4 个用例（`@` 片段识别规则）、`HistoryGroupingTest` 5 个用例（日期分组标题、秒 / 毫秒时间戳、分组行生成、无时间戳跳过标题、点击跳转）；`ScreenEncodingTest` 加入 `Screen.Game`，共 17 套件 142 个用例
+- 新增 `NewFeaturesParsersTest` 10 个用例（举报原因字符串 / 对象数组、作者信息与拉黑状态、@用户候选去重、云浏览历史三类条目与 `hasMore`、官方消息入口与大图标记、官方消息 `protocol` 跳转解析、游戏详情字段 / 媒体 / 标签 / 奖项 / 相似游戏、`bind_follow` 关注兜底、话题 `app_id` 与 `game.app_id` 两种形态、举报表单字段互斥）、`AtMentionTest` 4 个用例（`@` 片段识别规则）、`HistoryGroupingTest` 5 个用例（日期分组标题、秒 / 毫秒时间戳、分组行生成、无时间戳跳过标题、点击跳转）；`ScreenEncodingTest` 加入 `Screen.Game`、新增 `ParallelSplitTest` 4 个用例（分栏宽度默认 40% 夹在 320~420dp、自定义宽度夹在左 260dp / 右 300dp、窄窗口对半、范围边界），共 18 套件 146 个用例
 
 ## [1.1.2] - 2026-12-29
 
