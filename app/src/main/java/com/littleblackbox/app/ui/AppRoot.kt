@@ -79,7 +79,10 @@ import com.littleblackbox.app.data.UiSettings
 import com.littleblackbox.app.data.UpdateChecker
 import com.littleblackbox.app.data.compareVersions
 import com.littleblackbox.app.ui.components.HotRankIcon
+import com.littleblackbox.app.ui.components.ImagePreviewHost
+import com.littleblackbox.app.ui.components.ImageViewer
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalImagePreviewHost
 import com.littleblackbox.app.ui.components.LocalStatusBarScrimController
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.RiskNoticeDialog
@@ -275,6 +278,8 @@ fun AppRoot() {
     var splitLeftWidthDp by rememberSaveable { mutableFloatStateOf(0f) }
     // 顶部状态栏渐变遮罩的显隐控制器：全屏视频、评论编辑遮罩等需要自己接管状态栏区域时临时隐藏遮罩
     val scrimController = remember { StatusBarScrimController() }
+    // 全屏图片预览宿主：页面（如首页信息流的图片）通过 LocalImagePreviewHost 请求，根布局最上层渲染预览，盖住底部导航栏与顶栏
+    val imagePreviewHost = remember { ImagePreviewHost() }
 
     AppTheme(themeMode = session.themeMode) {
         // 顶部状态栏渐变遮罩的高度：状态栏本身的高度（含挖孔区域）
@@ -282,7 +287,10 @@ fun AppRoot() {
             .union(WindowInsets.displayCutout)
             .asPaddingValues()
             .calculateTopPadding()
-        CompositionLocalProvider(LocalStatusBarScrimController provides scrimController) {
+        CompositionLocalProvider(
+            LocalStatusBarScrimController provides scrimController,
+            LocalImagePreviewHost provides imagePreviewHost,
+        ) {
         // 根 Scaffold：不放置任何栏，只作为全局弹窗宿主（MiuixPopupHost）。
         // miuix 的 OverlayDialog 默认 renderInRootScaffold = true，会注册到最外层 Scaffold 的弹窗宿主；
         // 有这一层后，各页面（包括写在页面自身 Scaffold 之外的退出登录、免责声明、文章页菜单等弹窗）
@@ -379,6 +387,17 @@ fun AppRoot() {
                         .statusBarsPadding()
                         .padding(top = 4.dp, end = 8.dp),
                 )
+            }
+
+            // 全屏图片预览：放在内容层最后（含顶部遮罩与 FPS 监视器之上），手机 / 平行窗口、各主 Tab 与二级页通用
+            imagePreviewHost.request?.let { request ->
+                key(request) {
+                    ImageViewer(
+                        images = request.images,
+                        initialIndex = request.initialIndex,
+                        onDismiss = { imagePreviewHost.dismiss() },
+                    )
+                }
             }
             }
 

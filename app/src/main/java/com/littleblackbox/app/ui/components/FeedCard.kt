@@ -39,6 +39,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /**
  * 信息流帖子卡片（miuix Card 风格）：
  * 作者行 → 标题 / 摘要 → 图片九宫格或视频封面 → 话题标签与互动数据。
+ * [onImageClick] 不为空时，点击九宫格里的图片直接全屏查看（参数为帖子图片列表与点击的那一张下标）；
+ * 视频封面不在此列，点击仍进入帖子播放。
  */
 @Composable
 fun FeedCard(
@@ -47,6 +49,7 @@ fun FeedCard(
     modifier: Modifier = Modifier,
     onUserClick: (() -> Unit)? = null,
     onTopicClick: ((Topic) -> Unit)? = null,
+    onImageClick: ((List<String>, Int) -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     Card(modifier = modifier.fillMaxWidth(), onClick = onClick) {
@@ -158,7 +161,11 @@ fun FeedCard(
                 }
             } else if (link.imgs.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
-                ImageGrid(images = link.imgs, onOpen = onClick)
+                ImageGrid(
+                    images = link.imgs,
+                    onOpen = onClick,
+                    onImageClick = onImageClick?.let { open -> { index -> open(link.imgs, index) } },
+                )
             }
 
             Spacer(Modifier.height(12.dp))
