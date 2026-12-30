@@ -78,6 +78,7 @@ import com.littleblackbox.app.data.RiskNoticeStore
 import com.littleblackbox.app.data.UiSettings
 import com.littleblackbox.app.data.UpdateChecker
 import com.littleblackbox.app.data.compareVersions
+import com.littleblackbox.app.ui.components.HotRankIcon
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
 import com.littleblackbox.app.ui.components.LocalStatusBarScrimController
 import com.littleblackbox.app.ui.components.MiuixIcon
@@ -125,7 +126,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
-import top.yukonga.miuix.kmp.icon.symbol.Hotspot
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Profile
 import top.yukonga.miuix.kmp.icon.symbol.Search
@@ -195,7 +195,8 @@ internal fun parallelLeftWidthRange(totalWidth: Dp): ClosedRange<Dp> {
  * - 顶栏 / 底部导航栏（普通或悬浮）/ 导航角标 / FPS 监视器由「设置 → 界面布局」控制；
  *   两种底部导航栏都使用半透明磨砂背景（Haze 背景模糊），内容从导航栏下方穿过；
  *   顶部状态栏为从屏幕顶端开始的「页面底色 → 透明」竖向渐变遮罩（与底部悬浮导航栏的上渐变镜像呼应）；
- *   折叠屏 / 平板横屏的平行窗口中间有可拖动的分割线，可左右拖动调整两栏宽度。
+ *   折叠屏 / 平板横屏的平行窗口中间有可拖动的分割线，可左右拖动调整两栏宽度，
+ *   瀑布流信息流会随左栏宽度在 2~4 列之间自适应切换。
  */
 @Composable
 fun AppRoot() {
@@ -600,7 +601,7 @@ private fun MainTabs(
     val icons = remember {
         listOf(
             MiuixIcons.Symbol.HomeScreen.toImageVector(),
-            MiuixIcons.Symbol.Hotspot.toImageVector(),
+            HotRankIcon,
             MiuixIcons.Symbol.Search.toImageVector(),
             MiuixIcons.Symbol.Profile.toImageVector(),
         )

@@ -36,6 +36,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import com.littleblackbox.app.BuildConfig
 import com.littleblackbox.app.data.Graph
+import com.littleblackbox.app.data.HOME_FEED_LAYOUT_LIST
+import com.littleblackbox.app.data.HOME_FEED_LAYOUT_WATERFALL
 import com.littleblackbox.app.ui.AppNavigator
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.ActionTextButton
@@ -65,7 +67,7 @@ private const val DEFAULT_ARTICLE_PARAGRAPH_DP = 20
 
 /**
  * 设置页：
- * - 界面布局：顶栏 / 底部导航栏（普通样式或悬浮胶囊）/ 导航角标 / 悬浮工具栏 / 悬浮按钮 / FPS 监视器，
+ * - 界面布局：首页信息流样式（列表 / 瀑布流）/ 顶栏 / 底部导航栏（普通样式或悬浮胶囊）/ 导航角标 / 悬浮工具栏 / 悬浮按钮 / FPS 监视器，
  *   对应 miuix 示例里的布局选项，全部即时生效并持久化在本机；
  * - 外观：主题模式（跟随系统 / 浅色 / 深色）；
  * - 阅读体验（正文排版）：字体大小（14~26 sp，每格 1）、行高（1.20~2.40 ×，每格 0.10）、
@@ -113,6 +115,16 @@ fun SettingsPage(navigator: AppNavigator) {
                 item(key = "layout_card") {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column {
+                            OverlayDropdownPreference(
+                                items = HomeFeedLayoutOptions,
+                                selectedIndex = s.homeFeedLayout.coerceIn(HOME_FEED_LAYOUT_LIST, HOME_FEED_LAYOUT_WATERFALL),
+                                title = "首页信息流样式",
+                                summary = "选择列表展示或双列瀑布流展示，首页顶栏也可一键切换",
+                                onSelectedIndexChange = { v ->
+                                    uiStore.update { it.copy(homeFeedLayout = v) }
+                                },
+                            )
+                            ItemDivider()
                             SwitchPreference(
                                 checked = s.showTopAppBar,
                                 onCheckedChange = { v -> uiStore.update { it.copy(showTopAppBar = v) } },
@@ -373,7 +385,7 @@ fun SettingsPage(navigator: AppNavigator) {
                             ArrowPreference(
                                 title = if (profile == null) "登录小黑盒账号" else "登录 / 切换账号",
                                 summary = if (profile == null) {
-                                    "支持手机验证码或扫码登录，登录后可点赞、收藏与评论"
+                                    "支持扫码登录，登录后可点赞、收藏与评论"
                                 } else {
                                     "当前账号：${profile.username.ifBlank { profile.userId }}"
                                 },
@@ -530,6 +542,7 @@ private fun ReadingSliderItem(
     }
 }
 
+private val HomeFeedLayoutOptions = listOf("列表", "瀑布流")
 private val NavigationBarModeOptions = listOf("图标和文字", "仅图标", "图标和选中文字")
 private val FloatingNavPositionOptions = listOf("居中", "靠左", "靠右")
 private val FabPositionOptions = listOf("靠左", "居中", "靠右")
