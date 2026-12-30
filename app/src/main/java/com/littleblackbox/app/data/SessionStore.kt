@@ -2,13 +2,10 @@ package com.littleblackbox.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import java.security.MessageDigest
-import java.security.SecureRandom
 
 /**
  * 本地会话存储：Cookie（登录凭据）、当前账号资料、设备标识与主题设置。
@@ -32,6 +29,14 @@ class SessionStore(context: Context) {
         prefs.all.forEach { (k, v) ->
             if (!k.startsWith(COOKIE_PREFIX) || v !is String || v.isBlank()) return@forEach
             val name = k.removePrefix(COOKIE_PREFIX)
+            // 旧版本在本地伪造的 x_xhh_tokenid（随机 MD5 拼出的假设备指纹）属于无效风控凭据，
+            // 继续随 Cookie 发送会被服务端判为风险请求（验证码登录直接报「手机号状态异常」）。
+            // 升级后启动时一次性清掉，避免伪造令牌残留污染后续请求。
+            if (name == LEGACY_FAKE_TOKEN_ID_COOKIE) {
+                editor.remove(k)
+                dirty = true
+                return@forEach
+            }
             if (SecretBox.isEncrypted(v)) {
                 val plain = SecretBox.decrypt(v)
                 if (plain == null) {
@@ -52,11 +57,6 @@ class SessionStore(context: Context) {
             }
         }
         if (dirty) editor.apply()
-        if (cookies["x_xhh_tokenid"].isNullOrBlank()) {
-            val token = generateTokenId()
-            cookies["x_xhh_tokenid"] = token
-            prefs.edit().also { putCookiePref(it, "x_xhh_tokenid", token) }.apply()
-        }
     }
 
     val deviceId: String
@@ -141,17 +141,12 @@ class SessionStore(context: Context) {
         return SessionProfile(uid, prefs.getString(KEY_NAME, "").orEmpty(), prefs.getString(KEY_AVATAR, "").orEmpty())
     }
 
-    /** 清除服务端会话与本地登录态（保留设备 ID、主题与 tokenid 重新生成）。 */
+    /** 清除服务端会话与本地登录态（保留设备 ID 与主题设置）。 */
     fun logoutLocal() {
         synchronized(lock) {
             val editor = prefs.edit()
-            cookies.keys.forEach { name ->
-                if (name != "x_xhh_tokenid") editor.remove(COOKIE_PREFIX + name)
-            }
-            cookies.keys.retainAll(setOf("x_xhh_tokenid"))
-            val token = generateTokenId()
-            cookies["x_xhh_tokenid"] = token
-            putCookiePref(editor, "x_xhh_tokenid", token)
+            cookies.keys.forEach { name -> editor.remove(COOKIE_PREFIX + name) }
+            cookies.clear()
             editor.apply()
         }
         setProfile(null)
@@ -168,21 +163,6 @@ class SessionStore(context: Context) {
         editor.putString(COOKIE_PREFIX + name, stored)
     }
 
-    /** 本地生成 x_xhh_tokenid：4 段随机 MD5 原始字节 + 0x00，共 65 字节的 Base64。 */
-    private fun generateTokenId(): String {
-        val md = MessageDigest.getInstance("MD5")
-        val random = SecureRandom()
-        val bytes = ByteArray(65)
-        for (i in 0 until 4) {
-            val seed = ByteArray(16)
-            random.nextBytes(seed)
-            val digest = md.digest(seed)
-            System.arraycopy(digest, 0, bytes, i * 16, 16)
-        }
-        bytes[64] = 0
-        return Base64.encodeToString(bytes, Base64.NO_WRAP)
-    }
-
     companion object {
         private const val KEY_THEME = "theme_mode"
         private const val KEY_DEVICE = "device_id"
@@ -191,5 +171,6 @@ class SessionStore(context: Context) {
         private const val KEY_AVATAR = "profile_avatar"
         private const val KEY_LOGGED = "profile_logged"
         private const val COOKIE_PREFIX = "cookie_"
+        private const val LEGACY_FAKE_TOKEN_ID_COOKIE = "x_xhh_tokenid"
     }
 }

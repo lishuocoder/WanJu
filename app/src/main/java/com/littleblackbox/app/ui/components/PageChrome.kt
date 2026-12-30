@@ -102,13 +102,20 @@ fun rememberToaster(): (String) -> Unit {
 fun Throwable.userMessage(): String = when (this) {
     is XhhException -> when (kind) {
         XhhException.Kind.LOGIN_REQUIRED -> "请先登录小黑盒账号"
-        XhhException.Kind.CAPTCHA -> "该内容需要登录后才能查看"
+        // CAPTCHA 统一用服务端原话（如「请先验证」）；写操作接口会自行覆盖为更具体的文案
+        XhhException.Kind.CAPTCHA -> message ?: "操作需要完成人机验证，请稍后再试"
         XhhException.Kind.NETWORK -> message ?: "网络异常，请稍后重试"
         XhhException.Kind.API -> message ?: "请求失败，请稍后重试"
     }
     else -> message ?: "操作失败，请稍后重试"
 }
 
-/** 该异常是否意味着需要引导用户去登录（未登录 / 触发了匿名验证）。 */
+/**
+ * 该异常是否意味着需要引导用户去登录（未登录 / 匿名访问触发验证）。
+ *
+ * 注意：这是一个偏「读接口」的语义——匿名访问帖子详情等会以 show_captcha 表达「需要登录」。
+ * 对于已登录用户的写操作（评论 / 点赞等），show_captcha 表示风控人机验证而非未登录，
+ * 调用方应自行判断登录态，不要把已登录用户误带到登录页。
+ */
 fun Throwable.needsLogin(): Boolean = this is XhhException &&
     (kind == XhhException.Kind.LOGIN_REQUIRED || kind == XhhException.Kind.CAPTCHA)

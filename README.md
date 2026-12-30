@@ -7,7 +7,7 @@
 界面全部使用 miuix（HyperOS / MIUI 风格 Compose Multiplatform 组件库），数据来自小黑盒网页端公开接口 `https://api.xiaoheihe.cn`。
 
 - 仓库地址：<https://github.com/lishuocoder/WanJu>
-- 最新安装包：[Releases](https://github.com/lishuocoder/WanJu/releases)（`WanJu-v1.1.2.apk`，Android 7.0+）
+- 最新安装包：[Releases](https://github.com/lishuocoder/WanJu/releases)（`WanJu-v1.1.3.apk`，Android 7.0+）
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
 
 > ⚠️ 本项目为**非官方**的个人学习项目，与小黑盒官方没有任何关联。所有内容版权归原作者与平台所有，请勿用于商业用途。
@@ -44,8 +44,9 @@
 | 消息中心 | 评论回复 / 赞与收藏 / 关注 / @我的 / **官方** 五个 Tab：前四个走 `/bbs/app/user/message`（需登录，条目含用户、正文、引用与关联帖子卡片，点击跳转帖子或用户主页）；**「官方」Tab 匿名可读**，走 `/bbs/notify/official_msg_v2/list`（`offset` + `lastval` 联合游标翻页，每页 20 条），卡片显示发送者头像 / 名称、标题、正文与缩略图（`thumb_size == 2` 时为大图模式：图片在上、文字在下，否则文字与缩略图左右排布），点击按 `protocol`（`heybox://{...}`）解析并跳转帖子、用户主页或外部浏览器，无法解析时 toast 提示；未登录时仍可切到「官方」Tab 查看 |
 | 收藏夹 | 顶部为胶囊标签栏 `AppTabRow`：**内容**（全部收藏内容）/ **插眼**（我插眼过的帖子）/ **收藏夹**（收藏夹管理与新建、重命名入口）；内容以参考小黑盒样式的大卡片展示（作者行 + 等级、标题、摘要、图片拼图 / 视频封面、话题胶囊与日期、评论与点赞数，右上角「…」可取消收藏）；**「插眼」Tab 展示插眼过的帖子列表（走评论列表接口 `only_cy=1`），每条在卡片上方显示「插眼于 时间 · 留言」，支持下拉刷新与游标分页**；收藏帖子时可选择目标收藏夹并现场新建 |
 | 我的关注 | 关注用户头像横排（按最近活跃排序）+ 聚合关注的人发布的动态流：按 `lastval` 游标并发拉取多用户动态、按 `linkid` 去重、按发布时间倒序，支持下拉刷新、触底加载与到底提示 |
-| 登录 | 双 Tab：**手机验证码登录（暂未开放：入口与界面保留，表单控件禁用并在面板内提示后续开发，不发起发送 / 登录请求；`LoginPage.kt` 的 `SmsLoginEnabled = false`，后续开放改回 `true` 即可恢复）**与 **扫码登录**（`/account/get_qrcode_url/` 获取二维码，zxing 本地渲染 + 每 2 秒轮询 `/account/qr_state/`） |
+| 登录 | 双 Tab：**手机验证码登录（暂不可用：入口与界面保留，表单控件禁用并说明原因，不发起发送 / 登录请求；`LoginPage.kt` 的 `SmsLoginEnabled = false`。原因是 `/account/get_login_code/` 依赖官方风控令牌 `x_xhh_tokenid`，该令牌由网页端数美风控 SDK 采集设备指纹后换发，第三方客户端无法本地伪造，服务端只会返回 `show_captcha` 而不会下发短信）**与 **扫码登录**（`/account/get_qrcode_url/` 获取二维码，zxing 本地渲染 + 每 2 秒轮询 `/account/qr_state/`） |
 | 设置 | **界面布局**：显示顶栏、显示底部导航栏、导航栏样式（图标和文字 / 仅图标 / 图标和选中文字，普通导航栏时显示）、显示导航角标、使用悬浮导航栏（**默认开启**，关闭则回退为普通整条导航栏）、悬浮导航栏位置（默认居中 / 靠左 / 靠右）、显示悬浮工具栏（刷新信息流 / 我的关注 / 设置）、显示悬浮按钮及位置（靠左 / 居中 / 靠右）、显示 FPS 监视器；**外观**：主题模式（跟随系统 / 浅色 / 深色），**全应用沉浸式状态栏（edge-to-edge，可折叠顶栏收起后内容绘制到透明状态栏下方、顶部叠自上而下的主题色渐变遮罩，固定顶栏 / 搜索栏自行避让状态栏，状态栏 / 导航栏图标明暗随当前主题动态切换）**；**阅读体验**：正文字号 14~26sp（默认 16）、行高 1.20~2.40 倍（默认 1.76）、段落间距 8~40dp（默认 20），**三个滑块上方有实时预览区**（按当前字号 / 行高 / 段间距渲染标题与两段示例文字），右上角「一键重置」恢复默认 16 / 1.76 / 20（已是默认值时置灰不可点）；滑块带刻度点，拖动松手即保存并即时作用于帖子正文（全局字体未实现，见已知限制）；**账号**：登录 / 切换账号、清除本地登录信息；**关于**：版本与免责声明 |
+| 风控使用提醒 | **每次安装 / 更新后的首次进入都会弹出一次**「风控使用提醒」弹窗：列出容易触发小黑盒服务端风控的高频 / 批量操作（评论 / 回复 / 插眼、点赞 / 收藏 / 关注、发帖 / 编辑 / 删除、举报 / 拉黑），并提醒失败时不要连续重试、不要用脚本或第三方工具批量操作、不要频繁切换账号或网络环境、验证码登录不可用请改用扫码登录，以及账号被限制（「你的账号无法使用该功能…」）后的官方申诉途径；判定基准是「版本组合（`versionName#versionCode`）+ 本次安装时间（`lastUpdateTime`）」，升级、覆盖安装或同版本重新打包安装都会弹出，点「我知道了」后记录本次安装（`RiskNoticeStore`），同一次安装内不再重复弹出 |
 
 > 信息流卡片、帖子标题与正文、评论、消息中心、搜索结果与用户签名统一由 `EmojiText` 渲染小黑盒表情包：启动后拉取 `/bbs/app/api/emojis/list` 并建立表情查表（`[cube_xxx]` 归一化为 `[xxx]`、分组前缀、图片名等多类别名），`type == 2` 的大号表情按约 2.2 倍字号放大显示；接口失败或未命中时回退为纯文字（`[cube_xxx]` 显示为 `[xxx]`）。
 >
@@ -92,6 +93,7 @@ app/src/main/java/com/littleblackbox/app/
 │   ├── Emoji.kt                # 表情包模型、接口解析、查表构建、插入 token、文本切分与进程内缓存
 │   ├── SearchHistoryStore.kt   # 搜索历史 + 搜索热榜（图文条目）/ 搜索发现 本地缓存
 │   ├── BrowseHistoryStore.kt   # 本机浏览历史（最近 30 条，去重置顶）
+│   ├── RiskNoticeStore.kt      # 「风控使用提醒」弹窗的已读记录（按版本组合 + 本次安装时间判定，每次安装 / 更新后弹一次）
 │   ├── ImageSaver.kt           # 保存图片到系统相册（MediaStore / 旧版公共目录 + 媒体扫描）
 │   ├── JsonExt.kt              # JSON 扩展工具
 │   ├── UpdateChecker.kt        # GitHub Releases 检查更新（最新正式版解析 + 语义化版本比较）
@@ -107,7 +109,7 @@ app/src/main/java/com/littleblackbox/app/
     │                           # HeaderHide（顶栏滚动收起：顶栏整块收起 / 恢复，收起后高度归 0）、PageChrome（SubPageScaffold + nonTopWindowInsets）、Skeleton（扫光骨架屏：分类行 / 信息流卡片 / 列表）、
     │                           # FeedCard、PagedFeedList（支持 header 头部插槽，首页分类行挂在上面随列表滚动）、封面图、头像、等级徽标、二维码、
     │                           # 图片全屏预览（双击 / 双指缩放 / 放大拖动 / 保存到相册）、视频播放覆盖层（VideoPlayer）、分享海报绘制（SharePoster）、
-    │                           # TextInputs（TextFieldState 输入长度 / 行数限制）
+    │                           # TextInputs（TextFieldState 输入长度 / 行数限制）、RiskNoticeDialog（新版本首次进入的风控使用提醒弹窗）
     └── pages/                  # Home / AllCategories / TopicDetail / PostDetail（拆分为 PostDetailPage 主页面、
                                 # PostDetailComments 评论与楼层 / PostDetailBottomBar 底部操作栏）/ Publish / Drafts /
                                 # Search / Profile / Following / Followers / UserProfile / Login / Settings / FavPages /
@@ -116,7 +118,7 @@ app/src/main/java/com/littleblackbox/app/
 
 ## 下载安装
 
-前往 [Releases](https://github.com/lishuocoder/WanJu/releases) 下载最新版 `WanJu-v1.1.2.apk`（已签名，约 11 MB），支持 Android 7.0（API 24）及以上设备；也可以下载源码后按下文自行构建。
+前往 [Releases](https://github.com/lishuocoder/WanJu/releases) 下载最新版 `WanJu-v1.1.3.apk`（已签名，约 11 MB），支持 Android 7.0（API 24）及以上设备；也可以下载源码后按下文自行构建。
 
 ## 构建
 
@@ -132,7 +134,7 @@ app/src/main/java/com/littleblackbox/app/
    # 或已安装 Gradle 9.9.4 时：
    gradle :app:assembleDebug
    ```
-3. 运行单元测试（`hkey` / `_rnd` 签名向量 `XhhSignerTest` 6 个、COS 签名 `XhhCosSignerTest` 1 个、响应解析与图片格式识别 `XhhParsersTest` 39 个（含搜索热榜图文条目 / 搜索发现 / 收藏总数 `cy_fav_num` 优先与回退 / 收藏夹 `has_next` 分页 / 正文内嵌 `<img>` 与图下说明解析 / 分类图标 `small_pic_url` 优先与回退 / 粉丝列表容器与总数兼容 / 插眼列表解析与 `link.id` 归一）、发帖表单与站内转载链接 `XhhPublishFormTest` 12 个（默认字段基线、text / img 段与宽高、草稿 `draft=1` / 正式发布不带 `draft`、编辑 `edit=1&link_id`、发布设置全字段、转载来源站外 `source` / 站内 `intrasite_source_link_id` / 原创不带来源、`post_type=2` 才带计划与封面、话题名清洗去重、`extractIntrasiteLinkId` 路径与查询两种形态）、发帖编辑器与草稿箱解析 `XhhEditorParsersTest` 11 个（社区 / 话题标签混排拆分、`edit/info` 发布设置回填与非法值兜底、`topic/index` 发布设置能力、草稿条目字段与 `total_page` / `has_more` / `no_more` 分页）、评论发表与点赞表单 `XhhCommentFormTest` 5 个（无图不传 `imgs`、多图 `;` 连接、点赞 `support_type` 1 点赞 / 2 取消）、表情解析与切分 `EmojiTest` 14 个（新增 `emojiInsertToken` 分组前缀 / 回退 / 查表命中）、回退栈编解码 `ScreenEncodingTest` 4 个（含 `Screen.Game` 往返）、导航器与切换动画状态 `AppNavigatorTest` 13 个、GET 响应缓存 `ResponseCacheTest` 4 个、浏览历史合并去重 `BrowseHistoryTest` 3 个、分享链接 `PostShareUrlTest` 2 个（api 域名 share_url 提取 hash `link_id` / 回退数字 id）、检查更新 `UpdateCheckerTest` 3 个（Release JSON 解析、忽略 draft / prerelease、语义化版本比较）、评论删除本地移除 `PostDetailCommentRemovalTest` 6 个（删除楼层 / 楼中楼回复、`totalFloorNum` 与 `childNum` 同步、边界不越界）、新功能解析 `NewFeaturesParsersTest` 10 个（举报原因字符串 / 对象数组、作者信息与拉黑状态、@用户候选去重、云浏览历史三类条目与 `hasMore`、官方消息入口与大图标记、官方消息 `protocol` 跳转解析、游戏详情字段 / 媒体 / 标签 / 奖项 / 相似游戏、`bind_follow` 关注兜底、话题 `app_id` 与 `game.app_id` 两种形态、举报表单字段互斥）、`@` 片段识别 `AtMentionTest` 4 个（开头或空白后的 `@`、光标位置、邮箱与已结束片段忽略、20 字上限）、浏览历史分组与跳转 `HistoryGroupingTest` 5 个（今天 / 昨天 / 当年 / 跨年标题、秒与毫秒时间戳、相邻同日分组、无时间戳跳过标题、点击目标映射）、平行窗口分栏宽度 `ParallelSplitTest` 4 个（默认 40% 夹在 320~420dp、自定义宽度夹在左 260dp / 右 300dp、窄窗口对半、范围边界），共 146 个用例）：
+3. 运行单元测试（`hkey` / `_rnd` 签名向量 `XhhSignerTest` 6 个、COS 签名 `XhhCosSignerTest` 1 个、响应解析与图片格式识别 `XhhParsersTest` 39 个（含搜索热榜图文条目 / 搜索发现 / 收藏总数 `cy_fav_num` 优先与回退 / 收藏夹 `has_next` 分页 / 正文内嵌 `<img>` 与图下说明解析 / 分类图标 `small_pic_url` 优先与回退 / 粉丝列表容器与总数兼容 / 插眼列表解析与 `link.id` 归一）、发帖表单与站内转载链接 `XhhPublishFormTest` 12 个（默认字段基线、text / img 段与宽高、草稿 `draft=1` / 正式发布不带 `draft`、编辑 `edit=1&link_id`、发布设置全字段、转载来源站外 `source` / 站内 `intrasite_source_link_id` / 原创不带来源、`post_type=2` 才带计划与封面、话题名清洗去重、`extractIntrasiteLinkId` 路径与查询两种形态）、发帖编辑器与草稿箱解析 `XhhEditorParsersTest` 11 个（社区 / 话题标签混排拆分、`edit/info` 发布设置回填与非法值兜底、`topic/index` 发布设置能力、草稿条目字段与 `total_page` / `has_more` / `no_more` 分页）、评论发表与点赞表单 `XhhCommentFormTest` 5 个（无图不传 `imgs`、多图 `;` 连接、点赞 `support_type` 1 点赞 / 2 取消）、表情解析与切分 `EmojiTest` 14 个（新增 `emojiInsertToken` 分组前缀 / 回退 / 查表命中）、回退栈编解码 `ScreenEncodingTest` 4 个（含 `Screen.Game` 往返）、导航器与切换动画状态 `AppNavigatorTest` 13 个、GET 响应缓存 `ResponseCacheTest` 4 个、浏览历史合并去重 `BrowseHistoryTest` 3 个、分享链接 `PostShareUrlTest` 2 个（api 域名 share_url 提取 hash `link_id` / 回退数字 id）、检查更新 `UpdateCheckerTest` 3 个（Release JSON 解析、忽略 draft / prerelease、语义化版本比较）、评论删除本地移除 `PostDetailCommentRemovalTest` 6 个（删除楼层 / 楼中楼回复、`totalFloorNum` 与 `childNum` 同步、边界不越界）、新功能解析 `NewFeaturesParsersTest` 10 个（举报原因字符串 / 对象数组、作者信息与拉黑状态、@用户候选去重、云浏览历史三类条目与 `hasMore`、官方消息入口与大图标记、官方消息 `protocol` 跳转解析、游戏详情字段 / 媒体 / 标签 / 奖项 / 相似游戏、`bind_follow` 关注兜底、话题 `app_id` 与 `game.app_id` 两种形态、举报表单字段互斥）、`@` 片段识别 `AtMentionTest` 4 个（开头或空白后的 `@`、光标位置、邮箱与已结束片段忽略、20 字上限）、浏览历史分组与跳转 `HistoryGroupingTest` 5 个（今天 / 昨天 / 当年 / 跨年标题、秒与毫秒时间戳、相邻同日分组、无时间戳跳过标题、点击目标映射）、平行窗口分栏宽度 `ParallelSplitTest` 4 个（默认 40% 夹在 320~420dp、自定义宽度夹在左 260dp / 右 300dp、窄窗口对半、范围边界）、风控提醒判定 `RiskNoticeTest` 8 个（全新安装 / 升级 / 只改 versionCode / 重新安装弹窗、同一次安装已确认不再弹、旧记录缺安装时间补弹、版本键为空不弹、版本组合键格式），共 154 个用例）：
    ```bash
    ./gradlew :app:testDebugUnitTest
    ```
@@ -156,7 +158,7 @@ app/src/main/java/com/littleblackbox/app/
 
 认证依赖 Cookie：登录成功后服务端下发 `pkey`，客户端写入 `pkey` / `user_pkey` / `heybox_id` / `user_heybox_id`（验证码登录还会写 `nickname` / `avatar`），全部保存在本机 SharedPreferences，并用 Android Keystore 的 AES-256-GCM 加密（`enc1:` 前缀）；旧版明文会在启动时自动加密迁移。
 
-**手机验证码登录**（当前 UI 已禁用，界面保留并提示后续开发；以下是保留的接口实现说明，与网页端登录页 JS 逐段核对）：
+**手机验证码登录**（当前 UI 已禁用：接口依赖官方风控令牌，第三方客户端无法完成，详见「已知限制」；以下是保留的接口实现说明，与网页端登录页 JS 逐段核对）：
 
 1. `POST /account/get_login_code/`：表单体 `phone_num = Base64(RSA/ECB/PKCS1Padding(区号 + 手机号))`，无查询参数；成功返回 `remain_time`（重发倒计时秒数）、`not_register`（是否未注册）。
 2. `POST /account/login_code/?code=xxxxxx`：**查询参数 `code`，表单体 `phone_num`（同样 RSA 加密）**；成功条件为 `profile.heybox_id || account_detail.userid` 且 `pkey` 非空；`need_google_check` 表示该账号需要谷歌验证，不支持验证码登录。
@@ -167,7 +169,8 @@ app/src/main/java/com/littleblackbox/app/
 ## 已知限制
 
 - 帖子详情接口匿名访问会被风控要求登录（`show_captcha`），因此未登录时只能浏览信息流，点开帖子会引导去登录（扫码登录）；
-- **手机验证码登录已暂时禁用**：登录页仍保留「验证码登录」Tab 与完整表单界面，但输入、区号选择、获取验证码与登录按钮全部禁用，面板内提示「暂未开放，正在后续版本中开发」；接口实现仍保留在代码中（`SmsLoginEnabled = false`），后续开放改回 `true` 即可恢复；目前请使用「扫码登录」（`need_google_check` 账号同样不支持验证码登录）；
+- **降低被风控/被限制发表概率的约定**：客户端不伪造 `x_xhh_tokenid`（旧版本本地生成的伪造值会在升级启动时被清除），请求头与 Chrome 网页端保持一致（UA、`sec-ch-ua`、`sec-fetch-*` 等），写操作（评论/发帖/点赞等）按网页端实参发送；请勿用同一个账号高频批量操作或使用脚本直连接口探测，否则可能触发服务端账号级限制（表现为评论提示「你的账号无法使用该功能…」，网页端同样被拒，客户端无法绕过）；
+- **手机验证码登录已禁用（官方风控限制，非待开发）**：`/account/get_login_code/` 必须携带有效的 `x_xhh_tokenid` 风控令牌。该令牌由网页端数美风控 SDK（`static.portal101.cn/dist/web/v3.0.0/fp.min.js`）采集浏览器设备指纹后，经 `POST /rc/box_data/callback` 换发，服务端只认这一来源，第三方客户端无法本地伪造。实测：不带令牌返回 `缺少必要参数[x_xhh_tokenid]`；本地伪造令牌返回误导性的 `手机号状态异常，无法获取验证码`（**并非手机号真的异常**）；携带官方 SDK 生成的真实令牌则返回 `show_captcha`（要求完成腾讯防水墙人机验证），同样不会下发短信。因此登录页保留「验证码登录」Tab 与完整表单界面，但输入、区号选择、获取验证码与登录按钮全部禁用，面板内说明原因并引导改用扫码登录；接口实现仍保留在代码中（`SmsLoginEnabled = false`）。目前请使用「扫码登录」（`need_google_check` 账号同样不支持验证码登录）；
 - 检查更新通过 GitHub API `releases/latest` 匿名查询：网络不可达或 API 限流时会 toast「检查更新失败，请检查网络后重试」；仓库尚无正式 Release 时提示「暂未发布可用的正式版本」；只比较版本号，不下发也未实现应用内下载，统一跳转 Releases 页面下载安装包；
 - 我的关注页会为每个关注用户各请求一次动态接口（每轮最多 10 个请求、并发 4 个），关注人数很多时首屏加载需要多轮触底加载；若某用户动态缺作者资料，会用关注列表中的资料补齐；
 - 关注列表接口忽略 `offset/limit`，一次返回全量；`profile/events` 的 `result.user` 不含用户资料（实测仅 `post_article_count`）；

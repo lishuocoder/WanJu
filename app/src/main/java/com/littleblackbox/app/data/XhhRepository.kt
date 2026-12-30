@@ -283,6 +283,14 @@ class XhhRepository(private val client: XhhClient, val session: SessionStore) {
                 code = result?.str("code").orEmpty(),
             )
         }
+        // 该接口依赖官方风控令牌 x_xhh_tokenid（由网页风控 SDK 生成，无法在本地伪造）。
+        // 第三方客户端拿不到有效令牌，服务端会直接返回 show_captcha，无法真正下发短信。
+        if (resp.status == "show_captcha") {
+            throw XhhException(
+                XhhException.Kind.CAPTCHA,
+                "验证码登录需要通过官方人机验证，本应用暂不支持，请改用扫码登录",
+            )
+        }
         throw XhhException(XhhException.Kind.API, resp.msg.ifBlank { "验证码发送失败，请稍后重试" })
     }
 
@@ -766,9 +774,9 @@ class XhhRepository(private val client: XhhClient, val session: SessionStore) {
         isCy: Int = 0,
         imgs: List<String> = emptyList(),
     ) {
-        client.post(
-            "/bbs/app/comment/create",
-            buildCommentCreateForm(
+        val resp = client.postForResponse(
+            path = "/bbs/app/comment/create",
+            body = buildCommentCreateForm(
                 linkId = linkId,
                 text = text,
                 replyId = replyId,
@@ -779,6 +787,16 @@ class XhhRepository(private val client: XhhClient, val session: SessionStore) {
             offset = 1,
             rnd = true,
         )
+        when (resp.status) {
+            "ok" -> Unit
+            "login", "lack_token" -> throw XhhException(XhhException.Kind.LOGIN_REQUIRED, "请先登录小黑盒账号")
+            // 已登录用户发评论命中风控：这是人机验证，不是未登录，不要误导用户去重新登录
+            "show_captcha" -> throw XhhException(XhhException.Kind.CAPTCHA, "发表评论需要完成人机验证，请稍后再试")
+            else -> throw XhhException(
+                XhhException.Kind.API,
+                resp.msg.ifBlank { "发表评论失败，请稍后重试（${resp.status.ifBlank { "unknown" }}）" },
+            )
+        }
     }
 
     // ---------------- 举报 / 作者信息 / 拉黑 ----------------

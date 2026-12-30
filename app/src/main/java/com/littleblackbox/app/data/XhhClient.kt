@@ -132,6 +132,15 @@ class XhhClient(private val session: SessionStore, private val cache: ResponseCa
             .header("Referer", "https://www.xiaoheihe.cn/")
             .header("Origin", "https://www.xiaoheihe.cn")
             .header("Accept", "application/json, text/plain, */*")
+            .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+            // 与 UA（Chrome/131, Windows）保持一致的浏览器指纹头：真实网页 XHR 必带 sec-ch-ua / sec-fetch-*，
+            // 缺了它们会形成「UA 说是 Chrome、头却不像 Chrome」的低仿特征，容易被风控标记
+            .header("sec-ch-ua", "\"Chromium\";v=\"131\", \"Not_A Brand\";v=\"24\", \"Google Chrome\";v=\"131\"")
+            .header("sec-ch-ua-mobile", "?0")
+            .header("sec-ch-ua-platform", "\"Windows\"")
+            .header("sec-fetch-dest", "empty")
+            .header("sec-fetch-mode", "cors")
+            .header("sec-fetch-site", "same-site")
         val cookie = session.cookieHeader()
         if (cookie.isNotBlank()) builder.header("Cookie", cookie)
         if (method == "POST") {
@@ -218,7 +227,12 @@ class XhhClient(private val session: SessionStore, private val cache: ResponseCa
     private fun unwrap(env: Envelope): JsonObject = when (env.status) {
         "ok" -> env.result ?: env.root
         "login", "lack_token" -> throw XhhException(XhhException.Kind.LOGIN_REQUIRED, "请先登录小黑盒账号")
-        "show_captcha" -> throw XhhException(XhhException.Kind.CAPTCHA, "该内容需要登录后才能查看（匿名访问触发了验证）")
+        // show_captcha 既可能出现在匿名读取（帖子详情等），也可能出现在已登录的写操作（评论 / 点赞等）。
+        // 这里不预设场景，由上层按 Kind.CAPTCHA 决定文案；默认只透出服务端原话。
+        "show_captcha" -> throw XhhException(
+            XhhException.Kind.CAPTCHA,
+            env.msg.ifBlank { "操作需要完成人机验证" },
+        )
         else -> throw XhhException(XhhException.Kind.API, env.msg.ifBlank { "请求失败：${env.status.ifBlank { "unknown" }}" })
     }
 

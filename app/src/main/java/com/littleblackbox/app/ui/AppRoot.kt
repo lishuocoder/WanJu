@@ -70,12 +70,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.littleblackbox.app.BuildConfig
 import com.littleblackbox.app.data.Graph
 import com.littleblackbox.app.data.LinkItem
+import com.littleblackbox.app.data.RiskNoticeStore
 import com.littleblackbox.app.data.UiSettings
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
 import com.littleblackbox.app.ui.components.LocalStatusBarScrimController
 import com.littleblackbox.app.ui.components.MiuixIcon
+import com.littleblackbox.app.ui.components.RiskNoticeDialog
 import com.littleblackbox.app.ui.components.StatusBarScrimController
 import com.littleblackbox.app.ui.pages.AllCategoriesPage
 import com.littleblackbox.app.ui.pages.DraftsPage
@@ -223,6 +226,12 @@ fun AppRoot() {
     }
     // 首页信息流分页状态提升到根节点：切换 Tab、返回或折叠 / 展开切换平行窗口时都不会重新加载
     val homePager = remember { createHomePager(repo) }
+    // 每次安装 / 更新后的首次进入都展示一次风控使用提醒：判定基准是「版本组合 + 本次安装时间」，
+    // 升级、覆盖安装或同版本重新打包安装都会弹出；确认后记录本次安装，同一安装内不再重复弹出
+    val riskNoticeVersionKey = remember {
+        RiskNoticeStore.versionKey(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong())
+    }
+    var showRiskNotice by remember { mutableStateOf(Graph.riskNotice.shouldShow(riskNoticeVersionKey)) }
 
     LaunchedEffect(Unit) {
         if (session.hasCookie("user_pkey")) {
@@ -344,6 +353,16 @@ fun AppRoot() {
                         .padding(top = 4.dp, end = 8.dp),
                 )
             }
+            }
+
+            // 新安装 / 更新后首次进入时的「风控使用提醒」弹窗：放在根 Scaffold 内容内，才能注册到根弹窗宿主并显示在最上层
+            if (showRiskNotice) {
+                RiskNoticeDialog(
+                    onConfirm = {
+                        Graph.riskNotice.markShown(riskNoticeVersionKey)
+                        showRiskNotice = false
+                    },
+                )
             }
         }
         }

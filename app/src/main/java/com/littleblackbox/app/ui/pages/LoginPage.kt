@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.littleblackbox.app.data.Graph
 import com.littleblackbox.app.data.QrCode
+import com.littleblackbox.app.data.XhhException
 import com.littleblackbox.app.ui.AppNavigator
 import com.littleblackbox.app.ui.components.ActionTextButton
 import com.littleblackbox.app.ui.components.AppTabRow
@@ -64,7 +65,14 @@ import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 短信验证码登录暂时关闭（界面保留、控件禁用），后续版本开放后改回 true 即可恢复。 */
+/**
+ * 短信验证码登录开关（界面保留、控件禁用）。
+ *
+ * 关闭原因：/account/get_login_code/ 依赖官方风控令牌 x_xhh_tokenid，该令牌由网页端数美风控 SDK
+ * （static.portal101.cn fp.min.js）采集设备指纹后经 /rc/box_data/callback 换发，无法在第三方客户端本地伪造。
+ * 缺少有效令牌时服务端不会下发短信，只会返回 show_captcha（或对无效令牌返回「手机号状态异常」）。
+ * 因此验证码登录在第三方客户端中无法真正完成，统一引导用户改用扫码登录。
+ */
 private const val SmsLoginEnabled = false
 
 /** 常用国家/地区区号（名称 to 区号）。 */
@@ -114,7 +122,7 @@ fun LoginPage(navigator: AppNavigator) {
             )
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 if (tab == 0) {
-                    SmsLoginPanel(navigator = navigator)
+                    SmsLoginPanel(navigator = navigator, onSwitchToQr = { tab = 1 })
                 } else {
                     QrLoginPanel(navigator = navigator)
                 }
@@ -130,7 +138,7 @@ private fun maxLengthTransformation(max: Int) = InputTransformation {
 
 /** 手机验证码登录面板。 */
 @Composable
-private fun SmsLoginPanel(navigator: AppNavigator) {
+private fun SmsLoginPanel(navigator: AppNavigator, onSwitchToQr: () -> Unit) {
     val repo = Graph.repo
     val toast = rememberToaster()
     val scope = rememberCoroutineScope()
@@ -145,6 +153,8 @@ private fun SmsLoginPanel(navigator: AppNavigator) {
     var loggingIn by remember { mutableStateOf(false) }
     var countdown by remember { mutableIntStateOf(0) }
     var hint by remember { mutableStateOf("") }
+    // 发送验证码命中官方人机验证时置位，用于展示「改用扫码登录」入口
+    var needsQrFallback by remember { mutableStateOf(false) }
 
     // 发送成功后的倒计时（每过 1 秒减 1，到 0 自动停止）
     LaunchedEffect(countdown) {
@@ -183,13 +193,13 @@ private fun SmsLoginPanel(navigator: AppNavigator) {
                 throw e
             } catch (e: Exception) {
                 hint = e.userMessage()
+                needsQrFallback = e is XhhException && e.kind == XhhException.Kind.CAPTCHA
                 toast(hint)
             } finally {
                 sending = false
             }
         }
     }
-
     fun submit() {
         if (!canLogin) {
             hint = when {
@@ -247,7 +257,7 @@ private fun SmsLoginPanel(navigator: AppNavigator) {
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Text(
-                            text = "短信验证码登录功能暂未开放，正在后续版本中开发；请先切换到「扫码登录」使用小黑盒 App 扫码登录。",
+                            text = "短信验证码登录需要通过官方人机验证，第三方客户端暂不支持；请切换到「扫码登录」，用小黑盒 App 扫码登录。",
                             style = MiuixTheme.textStyles.footnote1,
                             color = MiuixTheme.colorScheme.onBackgroundVariant,
                         )
@@ -318,6 +328,18 @@ private fun SmsLoginPanel(navigator: AppNavigator) {
                         text = hint,
                         style = MiuixTheme.textStyles.footnote2,
                         color = MiuixTheme.colorScheme.onBackgroundVariant,
+                    )
+                }
+
+                // 发送验证码命中官方人机验证时，给出可直接切换到扫码登录的入口
+                if (needsQrFallback) {
+                    ActionTextButton(
+                        text = "改用扫码登录",
+                        onClick = {
+                            needsQrFallback = false
+                            onSwitchToQr()
+                        },
+                        primary = true,
                     )
                 }
 
