@@ -28,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,15 +84,14 @@ fun ProfilePage(navigator: AppNavigator) {
     val hideState = rememberHideHeaderState()
     val hideConnection = rememberHideHeaderConnection(hideState, enabled = showTopBar)
     val bottomInset = LocalBottomContentInset.current
-    val uriHandler = LocalUriHandler.current
     var showLogoutDialog by remember { mutableStateOf(false) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateRelease by remember { mutableStateOf<AppRelease?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
 
-    fun openLink(url: String) {
-        val ok = runCatching { uriHandler.openUri(url) }.isSuccess
-        if (!ok) toast("没有可用的浏览器，无法打开链接")
+    // 外部链接直接在应用内网页页查看，不再跳系统浏览器
+    fun openLink(url: String, title: String = "") {
+        navigator.push(Screen.Web(url, title))
     }
 
     fun checkUpdate() {
@@ -167,7 +165,7 @@ fun ProfilePage(navigator: AppNavigator) {
                 )
                 ProfileLinksCard(
                     checkingUpdate = checkingUpdate,
-                    onOpenRepository = { openLink(UpdateChecker.REPOSITORY_URL) },
+                    onOpenRepository = { openLink(UpdateChecker.REPOSITORY_URL, "GitHub 仓库") },
                     onCheckUpdate = { checkUpdate() },
                     onOpenChangelog = { navigator.push(Screen.Changelog) },
                 )
@@ -334,7 +332,7 @@ fun ProfilePage(navigator: AppNavigator) {
 
                 ProfileLinksCard(
                     checkingUpdate = checkingUpdate,
-                    onOpenRepository = { openLink(UpdateChecker.REPOSITORY_URL) },
+                    onOpenRepository = { openLink(UpdateChecker.REPOSITORY_URL, "GitHub 仓库") },
                     onCheckUpdate = { checkUpdate() },
                     onOpenChangelog = { navigator.push(Screen.Changelog) },
                 )
@@ -398,7 +396,7 @@ fun ProfilePage(navigator: AppNavigator) {
             onDismiss = { showUpdateDialog = false },
             onDownload = {
                 showUpdateDialog = false
-                openLink(UpdateChecker.RELEASES_URL)
+                openLink(UpdateChecker.RELEASES_URL, "版本发布")
             },
         )
     }

@@ -1,5 +1,8 @@
 package com.littleblackbox.app.data
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -32,15 +35,35 @@ class XhhRepository(private val client: XhhClient, val session: SessionStore) {
 
     /** 社区帖子列表（社区 tab，匿名可读；lastval 恒为空，使用 offset 翻页）。 */
     suspend fun topicFeeds(topicId: Long, offset: Int, limit: Int = 20): Pair<List<LinkItem>, Boolean> {
-        val result = client.get(
-            "/bbs/app/topic/feeds",
-            mapOf("topic_id" to topicId, "limit" to limit, "offset" to offset, "lastval" to ""),
+        val links = fetchTopicLinks(topicId = topicId, offset = offset, limit = limit, sortFilter = "")
+        return links to links.isNotEmpty()
+    }
+
+    /**
+     * 社区帖子列表底层请求：sortFilter 非空时按官方排序取（如 hot-rank 智能排序，与官网社区默认排序一致），
+     * 只有带排序参数时才附加 dw=604；content_type=18 的广告 / 推广条目直接过滤。
+     */
+    private suspend fun fetchTopicLinks(
+        topicId: Long,
+        offset: Int,
+        limit: Int,
+        sortFilter: String,
+    ): List<LinkItem> {
+        val params = linkedMapOf<String, Any?>(
+            "topic_id" to topicId,
+            "limit" to limit,
+            "offset" to offset,
+            "lastval" to "",
         )
-        val links = result.arr("links")?.objects().orEmpty()
+        if (sortFilter.isNotBlank()) {
+            params["dw"] = 604
+            params["sort_filter"] = sortFilter
+        }
+        val result = client.get("/bbs/app/topic/feeds", params)
+        return result.arr("links")?.objects().orEmpty()
             .filter { it.int("content_type") != 18 }
             .map { parseLink(it) }
             .filter { it.linkId != 0L }
-        return links to links.isNotEmpty()
     }
 
     /** 社区头条列表（头条 tab，唯一确定性 + lastval 毫秒游标分页）。 */
@@ -143,6 +166,39 @@ class XhhRepository(private val client: XhhClient, val session: SessionStore) {
     /** 热榜话题：取社区目录里的 latest_hot_topics 并按热度值降序。 */
     suspend fun hotTopics(): List<HotTopic> {
         return parseHotTopics(client.get("/bbs/app/topic/categories"))
+    }
+
+    /**
+     * 帖子热榜：官方没有全站文章热榜接口，这里取「板块热榜」里最热的若干个板块，
+     * 并发拉取各板块的官方热帖榜（sort_filter=hot-rank，匿名可读），再交给 [rankHotPosts] 去重、综合排序。
+     * 单个板块失败不影响其它板块；只有全部板块都失败时才抛出第一个异常，让页面进入可重试的错误态。
+     */
+    suspend fun hotPosts(limit: Int = HOT_POST_LIMIT): List<HotPost> {
+        val topics = hotTopics().take(HOT_POST_SOURCE_TOPICS)
+        if (topics.isEmpty()) return emptyList()
+        val results = coroutineScope {
+            topics.map { topic ->
+                async {
+                    runCatching {
+                        HotPostSource(
+                            topic = topic,
+                            links = fetchTopicLinks(
+                                topicId = topic.topic.topicId,
+                                offset = 0,
+                                limit = HOT_POSTS_PER_TOPIC,
+                                sortFilter = "hot-rank",
+                            ),
+                        )
+                    }
+                }
+            }.awaitAll()
+        }
+        val sources = results.mapNotNull { it.getOrNull() }
+        if (sources.isEmpty()) {
+            throw results.firstNotNullOfOrNull { it.exceptionOrNull() }
+                ?: XhhException(XhhException.Kind.API, "热榜帖子加载失败，请稍后重试")
+        }
+        return rankHotPosts(sources, limit)
     }
 
     /** 搜索首页（热搜词 / 榜单），失败时静默返回空。 */
@@ -924,6 +980,19 @@ class XhhRepository(private val client: XhhClient, val session: SessionStore) {
             "limit" to limit,
         )
         return parseGameLibrary(client.get("/game/owned_game/hot_list", params), limit)
+    }
+
+    /** 搜索游戏（综合搜索 search_type=game，匿名可读；offset / limit 分页，每页最多 20 条）。 */
+    suspend fun searchGames(keyword: String, offset: Int = 0, limit: Int = 20): GameLibraryPage {
+        val params = linkedMapOf<String, Any?>(
+            "q" to keyword,
+            "search_type" to "game",
+            "offset" to offset,
+            "limit" to limit,
+            "dw" to 604,
+            "is_pull_down" to 0,
+        )
+        return parseGameSearch(client.get("/bbs/app/api/general/search/v1", params), limit)
     }
 }
 

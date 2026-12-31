@@ -13,12 +13,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -63,9 +68,43 @@ private fun emojiDisplaySize(emojiSizeSp: Float, entry: EmojiEntry): Float {
     return if (entry.type == 2) emojiSizeSp * 2.2f else emojiSizeSp * 1.3f
 }
 
+/** 把一段普通文字追加到 AnnotatedString：其中的 http(s) / www 链接渲染为可点击链接，点击交给应用内网页页打开。 */
+private fun appendTextWithLinks(
+    builder: AnnotatedString.Builder,
+    text: String,
+    linkStyles: TextLinkStyles,
+    opener: ((String, String?) -> Unit)?,
+) {
+    if (opener == null) {
+        builder.append(text)
+        return
+    }
+    val links = findTextLinks(text)
+    if (links.isEmpty()) {
+        builder.append(text)
+        return
+    }
+    var cursor = 0
+    for (link in links) {
+        if (link.start > cursor) builder.append(text.substring(cursor, link.start))
+        builder.withLink(
+            LinkAnnotation.Url(
+                url = link.url,
+                styles = linkStyles,
+                linkInteractionListener = { opener(link.url, null) },
+            ),
+        ) {
+            append(link.display)
+        }
+        cursor = link.end
+    }
+    if (cursor < text.length) builder.append(text.substring(cursor))
+}
+
 /**
  * 支持小黑盒表情的文本组件：把 `[cube_xxx]` 等 token 渲染为表情图片，文字部分保持 miuix Text 样式。
  * 表情表尚未加载完成或加载失败时退化为纯文字（未识别的 `[cube_xxx]` 显示为 `[xxx]`）。
+ * 文字里的 http(s) / www 链接会渲染成主题色下划线，并通过 [LocalLinkOpener] 在应用内打开。
  */
 @Composable
 fun EmojiText(
@@ -86,7 +125,12 @@ fun EmojiText(
     val lookup = EmojiLoader.lookup
     val segments = remember(text, lookup) { splitEmojiSegments(text, lookup) }
     val hasImage = segments.any { it is EmojiSegment.Image }
-    if (!hasImage) {
+    val linkOpener = LocalLinkOpener.current
+    val linkColor = MiuixTheme.colorScheme.primary
+    val hasLink = linkOpener != null && segments.any { seg ->
+        seg is EmojiSegment.Text && findTextLinks(seg.text).isNotEmpty()
+    }
+    if (!hasImage && !hasLink) {
         val plain = remember(segments) {
             buildString { segments.forEach { if (it is EmojiSegment.Text) append(it.text) } }
         }
@@ -108,13 +152,20 @@ fun EmojiText(
 
     val resolvedStyle = style.merge(fontSize = fontSize, fontWeight = fontWeight)
     val baseSp = resolvedStyle.fontSize.takeIf { it.isSp }?.value?.takeIf { it > 0f } ?: 16f
-    val content = remember(segments, baseSp) {
+    val content = remember(segments, baseSp, linkOpener, linkColor) {
         val builder = AnnotatedString.Builder()
         val inline = LinkedHashMap<String, InlineTextContent>()
+        val linkStyles = TextLinkStyles(
+            style = SpanStyle(
+                color = linkColor,
+                fontWeight = FontWeight.Medium,
+                textDecoration = TextDecoration.Underline,
+            ),
+        )
         var index = 0
         segments.forEach { segment ->
             when (segment) {
-                is EmojiSegment.Text -> builder.append(segment.text)
+                is EmojiSegment.Text -> appendTextWithLinks(builder, segment.text, linkStyles, linkOpener)
                 is EmojiSegment.Image -> {
                     val id = "emoji_${index++}"
                     val entry = segment.entry

@@ -39,6 +39,8 @@ sealed interface Screen {
     data object Changelog : Screen
     /** 游戏库（我的页入口）：我拥有的 Steam 游戏（需登录）与热门游戏（匿名可读）。 */
     data object GameLibrary : Screen
+    /** 应用内网页页：官方消息、帖子正文等外部链接用内置 WebView 打开，title 为入口给出的标题（可为空）。 */
+    data class Web(val url: String, val title: String = "") : Screen
 }
 
 /**
@@ -151,6 +153,7 @@ internal fun Screen.encodeToString(): String = when (this) {
     Screen.Drafts -> "drafts"
     Screen.Changelog -> "changelog"
     Screen.GameLibrary -> "game_library"
+    is Screen.Web -> "web${FIELD_SEP}$url${FIELD_SEP}$title"
 }
 
 /** [encodeToString] 的逆操作；无法识别时返回 null（恢复时直接跳过，不让旧数据导致崩溃）。 */
@@ -183,6 +186,9 @@ internal fun decodeScreen(raw: String): Screen? {
         "drafts" -> Screen.Drafts
         "changelog" -> Screen.Changelog
         "game_library" -> Screen.GameLibrary
+        "web" -> parts.getOrNull(1)?.takeIf { it.isNotBlank() }?.let {
+            Screen.Web(it, parts.getOrElse(2) { "" })
+        }
         else -> null
     }
 }

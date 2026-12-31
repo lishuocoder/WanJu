@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -1034,5 +1035,78 @@ class XhhParsersTest {
         val last = parseCyFavLinks(json("""{"status":"ok","result":[],"lastval":""}"""))
         assertTrue(last.items.isEmpty())
         assertEquals("", last.lastval)
+    }
+
+    @Test
+    fun parsePostBody_keepsAnchorLinksAsText() {
+        val html = """<p>看这个 <a href="https://www.bilibili.com/video/BV1xx">视频</a> 吧</p>""" +
+            """<p><a href="https://example.com/a?b=1&amp;c=2">https://example.com/a?b=1&amp;c=2</a></p>""" +
+            """<p><a href="javascript:alert(1)">点我</a></p>"""
+        val body = parsePostBody(html)
+        assertEquals(
+            listOf(
+                PostBlock.Paragraph("看这个 视频 (https://www.bilibili.com/video/BV1xx) 吧"),
+                PostBlock.Paragraph("https://example.com/a?b=1&c=2"),
+                PostBlock.Paragraph("点我"),
+            ),
+            body?.blocks,
+        )
+    }
+
+    @Test
+    fun parsePostBody_anchorWithoutTextShowsHref() {
+        val body = parsePostBody("""<p>踩<a href='//example.com/x'></a>这里</p>""")
+        assertEquals(
+            listOf<PostBlock>(PostBlock.Paragraph("踩https://example.com/x这里")),
+            body?.blocks,
+        )
+    }
+
+    @Test
+    fun parseLink_linkTagOneWithoutVideoIsNotVideo() {
+        // 实测：部分图文帖（网页来源，is_web=1）也返回 link_tag=1，但 has_video=0 且没有 video_url，
+        // 只有 has_video=1 或带视频地址的才是真视频
+        val imageText = parseLink(
+            json(
+                """
+                {
+                  "linkid": 201175216,
+                  "title": "89岁院士王德民回应“中国最帅院士”称号",
+                  "link_tag": 1,
+                  "has_video": 0,
+                  "is_web": 1,
+                  "imgs": ["https://cdn.max-c.com/a.jpg", "https://cdn.max-c.com/b.jpg"]
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertFalse(imageText.hasVideo)
+        assertEquals("图文", imageText.kindLabel)
+        assertEquals(2, imageText.imgs.size)
+
+        val video = parseLink(
+            json(
+                """
+                {
+                  "linkid": 201623996,
+                  "title": "发现个弱智多人游戏",
+                  "link_tag": 1,
+                  "has_video": 1,
+                  "video_url": "https://videoheybox.max-c.com/video/2026/12/30/x.mp4?auth=1",
+                  "video_thumb": "https://imgheybox1.max-c.com/bbs/2026/12/30/t.jpg"
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(video.hasVideo)
+        assertEquals("视频", video.kindLabel)
+        assertEquals("https://videoheybox.max-c.com/video/2026/12/30/x.mp4?auth=1", video.videoUrl)
+
+        // link_tag 不是 1，但带真实视频地址时同样按视频处理
+        val videoWithoutTag = parseLink(
+            json("""{"linkid": 1, "link_tag": 27, "video_url": "https://videoheybox.max-c.com/v.mp4"}"""),
+        )
+        assertTrue(videoWithoutTag.hasVideo)
+        assertEquals("视频", videoWithoutTag.kindLabel)
     }
 }

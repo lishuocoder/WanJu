@@ -20,6 +20,8 @@ object Graph {
         private set
     lateinit var riskNotice: RiskNoticeStore
         private set
+    lateinit var wishlist: WishlistStore
+        private set
 
     /** 收藏变更版本号：收藏 / 取消收藏成功后递增，「我的」页收藏数等据此重新加载。 */
     var favVersion by mutableIntStateOf(0)
@@ -47,5 +49,6 @@ object Graph {
         searchHistory = SearchHistoryStore(context)
         browseHistory = BrowseHistoryStore(context)
         riskNotice = RiskNoticeStore(context)
+        wishlist = WishlistStore(context)
     }
 }
