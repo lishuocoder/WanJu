@@ -136,7 +136,7 @@ app/src/main/java/com/littleblackbox/app/
 
 ## 下载安装
 
-前往 [Releases](https://github.com/lishuocoder/WanJu/releases) 下载最新版 `WanJu-v1.2.0.apk`（已签名，约 11 MB），支持 Android 7.0（API 24）及以上设备；也可以下载源码后按下文自行构建。
+前往 [Releases](https://github.com/lishuocoder/WanJu/releases) 下载最新版 `WanJu-v1.2.0.apk`（已签名，约 12 MB），支持 Android 7.0（API 24）及以上设备；也可以下载源码后按下文自行构建。
 
 ## 构建
 
