@@ -762,13 +762,12 @@ private fun MainTabs(
     val icons = rememberBottomNavIcons()
     // 底栏页面顺序（设置里可拖动调整）；底栏项与当前选中位置都按这个顺序换算
     val order = BottomNavOrder.normalize(ui.bottomNavOrder)
-    val navItems = remember(order, ui.showNavigationBarBadge) {
+    val navItems = remember(order) {
         order.map { pageId ->
             BottomNavItem(
                 pageId = pageId,
                 icon = icons.getValue(pageId),
                 label = bottomNavLabels.getValue(pageId),
-                showBadge = ui.showNavigationBarBadge && pageId == BottomNavOrder.HOME,
             )
         }
     }

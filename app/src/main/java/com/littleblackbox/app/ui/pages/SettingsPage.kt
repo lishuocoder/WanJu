@@ -68,7 +68,7 @@ private const val DEFAULT_ARTICLE_PARAGRAPH_DP = 20
 
 /**
  * 设置页：
- * - 界面布局：首页信息流样式（列表 / 瀑布流）/ 顶栏 / 底部导航栏（经典、悬浮胶囊、OS4 玻璃、液体玻璃四种样式）/ 导航角标 /
+ * - 界面布局：首页信息流样式（列表 / 瀑布流）/ 顶栏 / 底部导航栏（经典、悬浮胶囊、OS4 玻璃、液体玻璃四种样式）/
  *   悬浮工具栏 / 悬浮按钮 / FPS 监视器，对应 miuix 示例里的布局选项，全部即时生效并持久化在本机；
  * - 底栏排序：按住手柄上下拖动调整 4 个主页面在底栏上的顺序；
  * - 外观：主题模式（跟随系统 / 浅色 / 深色）；
@@ -149,13 +149,6 @@ fun SettingsPage(navigator: AppNavigator) {
                                     onSelectedIndexChange = { v ->
                                         uiStore.update { it.copy(bottomBarStyle = v) }
                                     },
-                                )
-                                ItemDivider()
-                                SwitchPreference(
-                                    checked = s.showNavigationBarBadge,
-                                    onCheckedChange = { v -> uiStore.update { it.copy(showNavigationBarBadge = v) } },
-                                    title = "显示导航角标",
-                                    summary = "在「首页」标签上显示小圆点角标",
                                 )
                                 when (s.bottomBarStyle) {
                                     BOTTOM_BAR_FLOATING -> {

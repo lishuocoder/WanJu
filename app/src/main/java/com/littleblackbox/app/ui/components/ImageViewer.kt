@@ -29,6 +29,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -84,6 +85,13 @@ private const val OPEN_ANIM_MS = 240
 fun ImageViewer(images: List<String>, initialIndex: Int, onDismiss: () -> Unit) {
     val shown = remember(images) { images.filter { it.isNotBlank() } }
     if (shown.isEmpty()) return
+    // 全屏预览要盖住整个屏幕（含状态栏）：预览期间临时隐藏根布局顶部的状态栏渐变遮罩，
+    // 否则浅色主题下遮罩会叠在纯黑背景上方，顶部出现一条灰白渐变
+    val scrimController = LocalStatusBarScrimController.current
+    DisposableEffect(scrimController) {
+        scrimController.suppress()
+        onDispose { scrimController.release() }
+    }
     val start = initialIndex.coerceIn(0, shown.lastIndex)
     val pagerState = rememberPagerState(initialPage = start) { shown.size }
     // 当前图片放大期间禁止翻页，避免单指拖动图片时误触翻页

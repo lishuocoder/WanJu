@@ -26,7 +26,6 @@ data class UiSettings(
     val showTopAppBar: Boolean = true,
     val showNavigationBar: Boolean = true,
     val navigationBarMode: Int = 0,
-    val showNavigationBarBadge: Boolean = false,
     /** 底栏样式，见 [BOTTOM_BAR_CLASSIC] / [BOTTOM_BAR_FLOATING] / [BOTTOM_BAR_OS4] / [BOTTOM_BAR_LIQUID_GLASS]。 */
     val bottomBarStyle: Int = BOTTOM_BAR_FLOATING,
     val floatingNavigationBarPosition: Int = 0,
@@ -61,7 +60,6 @@ class UiSettingsStore(context: Context) {
             .putBoolean(KEY_TOP_BAR, next.showTopAppBar)
             .putBoolean(KEY_NAV_BAR, next.showNavigationBar)
             .putInt(KEY_NAV_MODE, next.navigationBarMode.coerceIn(0, 2))
-            .putBoolean(KEY_NAV_BADGE, next.showNavigationBarBadge)
             .putInt(KEY_BOTTOM_BAR, next.bottomBarStyle.coerceIn(BOTTOM_BAR_CLASSIC, BOTTOM_BAR_LIQUID_GLASS))
             // 兼容旧版本（1.1.9 及之前只保存「是否悬浮底栏」布尔开关）：只有选中悬浮样式时才写 true
             .putBoolean(KEY_FLOATING_NAV, next.bottomBarStyle == BOTTOM_BAR_FLOATING)
@@ -84,7 +82,6 @@ class UiSettingsStore(context: Context) {
         showTopAppBar = prefs.getBoolean(KEY_TOP_BAR, true),
         showNavigationBar = prefs.getBoolean(KEY_NAV_BAR, true),
         navigationBarMode = prefs.getInt(KEY_NAV_MODE, 0).coerceIn(0, 2),
-        showNavigationBarBadge = prefs.getBoolean(KEY_NAV_BADGE, false),
         bottomBarStyle = loadBottomBarStyle(),
         floatingNavigationBarPosition = prefs.getInt(KEY_FLOATING_NAV_POS, 0).coerceIn(0, 2),
         bottomNavOrder = BottomNavOrder.decode(prefs.getString(KEY_BOTTOM_NAV_ORDER, null)),
@@ -113,7 +110,6 @@ class UiSettingsStore(context: Context) {
         private const val KEY_TOP_BAR = "show_top_app_bar"
         private const val KEY_NAV_BAR = "show_navigation_bar"
         private const val KEY_NAV_MODE = "navigation_bar_mode"
-        private const val KEY_NAV_BADGE = "show_navigation_bar_badge"
         private const val KEY_BOTTOM_BAR = "bottom_bar_style"
         private const val KEY_FLOATING_NAV = "use_floating_navigation_bar"
         private const val KEY_FLOATING_NAV_POS = "floating_navigation_bar_position"
