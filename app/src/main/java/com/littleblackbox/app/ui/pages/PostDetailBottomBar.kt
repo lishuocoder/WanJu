@@ -51,8 +51,10 @@ import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.PrimaryButton
 import com.littleblackbox.app.ui.components.formatCount
 import com.littleblackbox.app.ui.components.insertAtCursor
+import com.littleblackbox.app.ui.components.liquid.rememberLiquidGlassCapsuleModifier
 import com.littleblackbox.app.ui.components.maxLinesInput
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
@@ -73,6 +75,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 浮在页面底部上方、正文 / 评论内容从胶囊下方滚过（页面底部另有一层渐变遮罩柔和淡出）。
  * 左段「说点什么…」输入入口；右段依次为点赞、收藏、转到评论区（显示评论数，点击由调用方滚动到评论区）。
  * [hazeInput] / [blurStyle] 由调用方提供（页面内容层需标记为模糊源），两个胶囊共用同一套磨砂样式。
+ * 当设置里的底栏样式为「液体玻璃」时（[liquidGlass] 为 true），两段胶囊同步切换为与主底栏一致的
+ * 液态玻璃材质（[liquidBackdrop] 为内容层录制的 miuix 图层；不支持 RuntimeShader 时自动降级为纯色描边胶囊）。
  */
 @Composable
 internal fun PostFloatingBar(
@@ -88,9 +92,32 @@ internal fun PostFloatingBar(
     hazeInput: HazeInput,
     blurStyle: HazeBlurStyle,
     modifier: Modifier = Modifier,
+    liquidGlass: Boolean = false,
+    liquidBackdrop: Backdrop? = null,
+    isInLightTheme: Boolean = true,
 ) {
     val colors = MiuixTheme.colorScheme
     val capsule = RoundedCornerShape(percent = 50)
+    val capsuleMaterial = if (liquidGlass) {
+        // 液态玻璃：半透明容器色 + 折射 / 活力 / 重力边缘高光（与主底栏 LiquidGlassBottomBarHost 一致）
+        rememberLiquidGlassCapsuleModifier(
+            shape = capsule,
+            backdrop = liquidBackdrop,
+            containerColor = if (liquidBackdrop != null) {
+                colors.surfaceContainer.copy(alpha = 0.32f)
+            } else {
+                colors.surfaceContainer
+            },
+            isInLightTheme = isInLightTheme,
+        )
+    } else {
+        Modifier
+            .shadow(elevation = 4.dp, shape = capsule, clip = false)
+            .clip(capsule)
+            .background(colors.surfaceContainer)
+            // 磨砂层画在胶囊底色之上、内容之下（与首页悬浮导航栏的层次一致）
+            .hazeBlur(input = hazeInput, style = blurStyle)
+    }
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -100,11 +127,7 @@ internal fun PostFloatingBar(
             modifier = Modifier
                 .weight(1f)
                 .height(56.dp)
-                .shadow(elevation = 4.dp, shape = capsule, clip = false)
-                .clip(capsule)
-                .background(colors.surfaceContainer)
-                // 磨砂层画在胶囊底色之上、内容之下（与首页悬浮导航栏的层次一致）
-                .hazeBlur(input = hazeInput, style = blurStyle)
+                .then(capsuleMaterial)
                 .clickable(onClick = onShowComposer)
                 .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -124,10 +147,7 @@ internal fun PostFloatingBar(
         Row(
             modifier = Modifier
                 .height(56.dp)
-                .shadow(elevation = 4.dp, shape = capsule, clip = false)
-                .clip(capsule)
-                .background(colors.surfaceContainer)
-                .hazeBlur(input = hazeInput, style = blurStyle)
+                .then(capsuleMaterial)
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

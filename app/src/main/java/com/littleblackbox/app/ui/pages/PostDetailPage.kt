@@ -64,6 +64,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.layout.ContentScale
@@ -81,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.littleblackbox.app.data.Comment
+import com.littleblackbox.app.data.BOTTOM_BAR_LIQUID_GLASS
 import com.littleblackbox.app.data.CommentFloor
 import com.littleblackbox.app.data.EmojiCatalog
 import com.littleblackbox.app.data.FavFolder
@@ -127,6 +129,7 @@ import com.littleblackbox.app.ui.components.maxLengthInput
 import com.littleblackbox.app.ui.components.maxLinesInput
 import com.littleblackbox.app.ui.components.needsLogin
 import com.littleblackbox.app.ui.components.nonTopWindowInsets
+import com.littleblackbox.app.ui.components.rememberBarBackdrop
 import com.littleblackbox.app.ui.components.rememberFloatingBarBlurStyle
 import com.littleblackbox.app.ui.components.rememberHideHeaderConnection
 import com.littleblackbox.app.ui.components.rememberHideHeaderState
@@ -789,10 +792,21 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
     val isOwner = link != null && !profileUserId.isNullOrBlank() && link.user.userId == profileUserId
     // 评论总数（含本地删除 / 未刷新计数），评论区标题与底部悬浮栏的「转到评论区」按钮共用
     val commentsTotal = detail?.let { maxOf(it.link.commentNum + commentDelta, it.totalFloorNum + commentDelta) } ?: 0
-    // 底部悬浮评论栏磨砂背景：页面内容层作为 Haze 模糊源，两段胶囊对其身后的内容做背景模糊 + 主题色半透明着色
+    // 底部悬浮评论栏背景材质：默认 Haze 磨砂（页面内容层作为模糊源，两段胶囊对身后内容做背景模糊 + 主题色半透明着色）；
+    // 设置里底栏样式选「液体玻璃」时同步切换为与主底栏一致的液态玻璃（内容层录制为 miuix-blur 图层，低版本自动降级为纯色胶囊）
+    val bottomBarStyle = Graph.ui.state.bottomBarStyle
+    val liquidGlassBar = bottomBarStyle == BOTTOM_BAR_LIQUID_GLASS
     val hazeState = rememberHazeState()
     val hazeInput = remember(hazeState) { HazeInput.Sources(hazeState) }
     val blurStyle = rememberFloatingBarBlurStyle(MiuixTheme.colorScheme.surfaceContainer)
+    val liquidBarBackdrop = rememberBarBackdrop(enabled = liquidGlassBar)
+    val liquidBarRawBackdrop = liquidBarBackdrop?.rawBackdrop
+    val isLightTheme = MiuixTheme.colorScheme.background.luminance() >= 0.5f
+    val contentBackdropModifier = if (liquidGlassBar) {
+        liquidBarBackdrop?.recordModifier() ?: Modifier
+    } else {
+        Modifier.hazeSource(hazeState)
+    }
 
     /** 底部悬浮栏的「转到评论区」：正文页滚到评论区标题（post_header 之后的 comments_title），评论页滚回列表顶部。 */
     fun jumpToComments() {
@@ -915,7 +929,7 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
             Modifier
                 .fillMaxSize()
                 .padding(inner)
-                .hazeSource(hazeState),
+                .then(contentBackdropModifier),
         ) {
             val current = detail
             val ownerId = link?.user?.userId.orEmpty()
@@ -1193,6 +1207,9 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                 ),
             hazeInput = hazeInput,
             blurStyle = blurStyle,
+            liquidGlass = liquidGlassBar,
+            liquidBackdrop = liquidBarRawBackdrop,
+            isInLightTheme = isLightTheme,
             commentCount = commentsTotal,
             onShowComposer = {
                 if (requireLogin()) {

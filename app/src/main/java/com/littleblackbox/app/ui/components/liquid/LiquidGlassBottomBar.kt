@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.key.Key
@@ -204,9 +205,10 @@ private fun rememberLiquidGlassPanelModifier(
     containerColor: Color,
     isInLightTheme: Boolean,
     pressProgress: () -> Float,
-): Modifier = remember(backdrop, stroke, containerColor, isInLightTheme, pressProgress) {
+    shape: Shape = CircleShape,
+): Modifier = remember(backdrop, stroke, containerColor, isInLightTheme, pressProgress, shape) {
     Modifier.dropShadow(
-        shape = CircleShape,
+        shape = shape,
         shadow = Shadow(
             radius = 10.dp,
             color = Color.Black,
@@ -214,19 +216,19 @@ private fun rememberLiquidGlassPanelModifier(
         ),
     ).then(
         if (backdrop == null) {
-            Modifier.background(containerColor, CircleShape)
+            Modifier.background(containerColor, shape)
                 .border(
                     width = 1.dp,
                     color = if (isInLightTheme) Color.Black.copy(alpha = 0.06f)
                         else Color.White.copy(alpha = 0.10f),
-                    shape = CircleShape,
+                    shape = shape,
                 )
-                .clip(CircleShape)
+                .clip(shape)
         } else {
             val panelStroke = requireNotNull(stroke)
             Modifier.drawBackdrop(
                 backdrop = backdrop,
-                shape = { CircleShape },
+                shape = { shape },
                 effects = {
                     padding = maxOf(padding, LiquidGlassParameters.panelMinPadding.toPx())
                     vibrancy()
@@ -248,7 +250,7 @@ private fun rememberLiquidGlassPanelModifier(
                 },
                 onDrawFront = {
                     drawEdgeStroke(
-                        shape = CircleShape,
+                        shape = shape,
                         stroke = panelStroke.value,
                         alpha = LiquidGlassParameters.panelHighlightAlpha,
                     )
@@ -256,6 +258,34 @@ private fun rememberLiquidGlassPanelModifier(
                 onDrawSurface = { drawRect(containerColor) },
             )
         },
+    )
+}
+
+/**
+ * 液态玻璃胶囊面板（供帖子详情页底部悬浮评论栏等自绘胶囊容器复用）：
+ * 与液体玻璃底栏同款的 `活力 + 模糊 + 折射 + 重力边缘高光` 材质；[backdrop] 为 null
+ * （Android 13 以下或不支持 RuntimeShader）时自动降级为容器色 + 1dp 描边胶囊。
+ */
+@Composable
+internal fun rememberLiquidGlassCapsuleModifier(
+    shape: Shape,
+    backdrop: Backdrop?,
+    containerColor: Color,
+    isInLightTheme: Boolean,
+): Modifier {
+    val liquidBackdrop = backdrop?.takeIf { isMiuixRuntimeShaderAvailable() }
+    val gravityAngle = rememberLiquidGlassGravityAngle(liquidBackdrop)
+    val stroke = gravityAngle?.let {
+        rememberGravityRotatedStroke(it, iosIndicatorSpecular, extraDegrees = -45f)
+    }
+    val idlePress = remember { { 0f } }
+    return rememberLiquidGlassPanelModifier(
+        backdrop = liquidBackdrop,
+        stroke = stroke,
+        containerColor = containerColor,
+        isInLightTheme = isInLightTheme,
+        pressProgress = idlePress,
+        shape = shape,
     )
 }
 

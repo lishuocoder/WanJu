@@ -17,12 +17,17 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -65,6 +70,7 @@ import top.yukonga.miuix.kmp.icon.symbol.LikeFill
 import top.yukonga.miuix.kmp.icon.symbol.Messages
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /** 热榜页分段：帖子热榜（热门板块官方热帖榜聚合，默认）/ 板块热度榜（社区目录的 latest_hot_topics）。 */
 private val HOT_TABS = listOf("帖子热榜", "板块热榜")
@@ -75,7 +81,8 @@ private const val HOT_TAB_TOPICS = 1
  * 热榜 Tab：
  * - 「帖子热榜」（默认展示）聚合板块热榜中最热的若干个板块的官方热帖榜（sort_filter=hot-rank），去重后按板块热度与板块内名次综合排序，点击进入帖子详情页；
  * - 「板块热榜」取社区目录里的 latest_hot_topics，按热度值从高到低排列，点击进入话题详情页；
- * 顶栏跟随「设置 → 显示顶栏」开关，向下滚动自动收起、反向滚动恢复。
+ * 顶栏跟随「设置 → 显示顶栏」开关，向下滚动自动收起、反向滚动恢复；分段栏吸顶停在状态栏下方（不随顶栏收起而隐藏），
+ * 两个榜单放在横向分页里，左右滑动页面或点击分段都能切换。
  * 两个分段都是首次切到（或首次进入）时才发起请求；加载过一次后在本页内保留结果，来回切换不重复加载。
  */
 @Composable
@@ -98,6 +105,17 @@ fun HotPage(navigator: AppNavigator) {
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val hideState = rememberHideHeaderState()
     val hideConnection = rememberHideHeaderConnection(hideState, enabled = showTopBar)
+    val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(initialPage = safeTab) { HOT_TABS.size }
+
+    // 左右滑动切换榜单后同步选中分段，并触发对应榜单的首次加载；点击分段切换时不重复触发
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { page ->
+            tabIndex = page
+            if (page == HOT_TAB_POSTS) postRequested = true
+            if (page == HOT_TAB_TOPICS) topicRequested = true
+        }
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -111,13 +129,12 @@ fun HotPage(navigator: AppNavigator) {
         contentWindowInsets = WindowInsets(0),
         containerColor = MiuixTheme.colorScheme.surface,
     ) { inner ->
-        // 顶栏展开时 inner.top 是顶栏高度（miuix TopAppBar 自带状态栏 inset）；顶栏收起后 miuix Scaffold 会把它归 0，
-        // 列表直接铺到屏幕最顶端、滚动时从透明状态栏下方穿过。
-        // 设置里关闭顶栏时把状态栏高度并入分段栏上方留白，滚动时内容同样能进入状态栏下方（保持沉浸效果一致）。
+        // 顶栏展开时 inner.top 是顶栏高度（miuix TopAppBar 自带状态栏 inset）；顶栏收起时 miuix Scaffold 会把它逐渐归 0。
+        // 分段栏吸顶：顶栏收起时不再跟着滑进状态栏被渐变遮罩盖住，而是停在状态栏正下方（关闭顶栏时同样直接停在状态栏下方）。
         val topInset = if (showTopBar) inner.calculateTopPadding() else 0.dp
-        val extraTop = if (showTopBar) 0.dp else statusTop
+        val stickyTop = if (showTopBar) maxOf(topInset, statusTop) else statusTop
         Box(Modifier.fillMaxSize().nestedScroll(hideConnection)) {
-            Column(Modifier.fillMaxSize().padding(top = topInset)) {
+            Column(Modifier.fillMaxSize().padding(top = stickyTop)) {
                 AppTabRow(
                     tabs = HOT_TABS,
                     selectedTabIndex = safeTab,
@@ -125,14 +142,21 @@ fun HotPage(navigator: AppNavigator) {
                         tabIndex = index
                         if (index == HOT_TAB_POSTS) postRequested = true
                         if (index == HOT_TAB_TOPICS) topicRequested = true
+                        if (index != pagerState.currentPage) {
+                            scope.launch { pagerState.animateScrollToPage(index) }
+                        }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
-                        .padding(top = extraTop + 6.dp, bottom = 4.dp),
+                        .padding(top = 6.dp, bottom = 4.dp),
                 )
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    if (safeTab == HOT_TAB_POSTS) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    key = { it },
+                ) { page ->
+                    if (page == HOT_TAB_POSTS) {
                         HotPostsContent(
                             handle = postHandle,
                             bottomInset = bottomInset,
