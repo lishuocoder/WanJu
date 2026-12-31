@@ -115,11 +115,12 @@ data class LinkItem(
     val postTag: String = "",
 ) {
     val kindLabel: String
-        get() = when (linkTag) {
-            1 -> "视频"
-            11 -> "文章"
-            27 -> "图文"
-            28 -> "动态"
+        get() = when {
+            // link_tag=1 不一定是视频：接口给部分图文 / 网页来源帖子也返回 1，只有 hasVideo 才显示「视频」
+            hasVideo -> "视频"
+            linkTag == 11 -> "文章"
+            linkTag == 27 || linkTag == 1 -> "图文"
+            linkTag == 28 -> "动态"
             else -> ""
         }
 
@@ -427,6 +428,38 @@ data class GameBrief(
     val gameType: String = "pc",
 )
 
+/** 游戏数据统计项（游戏详情 user_num.game_data[]）：如「当前在线 41.1」「全球销量排行 #8」，[rank] 为可选的排名标签。 */
+data class GameStat(val label: String, val value: String, val rank: String = "")
+
+/** 在线趋势数据点（game_data 中「15日在线趋势」的 peak_values[]，[time] 为秒级时间戳）。 */
+data class GameTrendPoint(val time: Long, val value: Long)
+
+/** 游戏价格信息（heybox_price）：现价 / 原价 / 折扣 / 是否史低 / 优惠券；免费游戏为空对象。 */
+data class GamePrice(
+    val current: String = "",
+    val original: String = "",
+    /** 折扣百分比（70 表示 -70%），0 为无折扣。 */
+    val discount: Int = 0,
+    /** 当前是否为历史最低价。 */
+    val isLowest: Boolean = false,
+    /** 是否刷新了历史最低价（新史低）。 */
+    val newLowest: Boolean = false,
+    /** 优惠券说明，如「领券9折」。 */
+    val couponDesc: String = "",
+    /** 券后价（元）。 */
+    val couponPrice: String = "",
+)
+
+/** 玩家评分分布（comment_stats）：[starPercents] 依次为 1 星到 5 星的百分比。 */
+data class GameRating(
+    val starPercents: List<Float> = emptyList(),
+    val total: Int = 0,
+    val expectNum: Int = 0,
+)
+
+/** 多元评分维度（multidimensional_score_radar.dimension_list）：如「视觉画面 8.3」。 */
+data class GameRadarScore(val name: String, val score: String)
+
 /** 游戏详情（/game/get_game_detail/ 及 mobile / console 变体）。 */
 data class GameDetail(
     val appId: Long,
@@ -454,6 +487,21 @@ data class GameDetail(
     val topicId: Long = 0L,
     val topicName: String = "",
     val moreLike: List<GameBrief> = emptyList(),
+    /** 游戏数据（当前在线 / 史低价格 / 全球销量排行 / 好评率 / 平均游戏时间等）。 */
+    val stats: List<GameStat> = emptyList(),
+    /** 近 15 日在线峰值趋势。 */
+    val onlineTrend: List<GameTrendPoint> = emptyList(),
+    /** 价格与折扣信息（免费游戏为空）。 */
+    val price: GamePrice = GamePrice(),
+    /** 玩家评分分布与人数。 */
+    val rating: GameRating = GameRating(),
+    /** 多元评分维度。 */
+    val radarScores: List<GameRadarScore> = emptyList(),
+    val radarTotal: Int = 0,
+    /** 游戏特性（支持中文 / Steam Deck / 手柄等）：名称 to 说明。 */
+    val features: List<Pair<String, String>> = emptyList(),
+    /** DLC 数量文案（如「4款」），无 DLC 时为空。 */
+    val dlcText: String = "",
 )
 
 /** 游戏库条目（/game/owned_game/game_list 与 /game/owned_game/hot_list 的 game_list 项，网页端两处共用同一张游戏卡片）。 */

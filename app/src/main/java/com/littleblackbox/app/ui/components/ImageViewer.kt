@@ -6,6 +6,9 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -21,12 +24,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -56,24 +60,25 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Save
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val MAX_SCALE = 5f
 private const val DOUBLE_TAP_SCALE = 2.5f
 private const val ZOOMED_THRESHOLD = 1.01f
+private const val OPEN_ANIM_MS = 240
 
 /**
  * 全屏图片预览（以覆盖层形式画在页面最上层，不新建窗口）：
+ * - 背景固定为纯黑色，不随应用浅色 / 深色主题变化，避免浅色主题下出现白边、看不清图片；
+ * - 打开时整层内容做一次由小到大的缩放 + 淡入动画；
  * - 左右滑动切换，页码指示；
  * - 双击图片在原始大小与 [DOUBLE_TAP_SCALE] 倍之间切换，双指捏合自由缩放（最大 [MAX_SCALE] 倍），
  *   放大后可单指拖动查看细节，放大状态下禁止翻页以免误切；
- * - 单击图片任意处或右上角按钮关闭；
- * - 右上角「保存」把当前图片下载后写入系统相册（Android 10+ 走 MediaStore 无需权限；
- *   Android 9 及以下首次保存时申请存储权限）；
- * - 自己注册 BackHandler，返回键优先关闭预览而不是退出帖子；
- * - 背景、关闭按钮与页码配色跟随应用主题（浅色 / 深色）。
+ * - 不设关闭按钮：单击图片任意处即可关闭（返回键同样关闭预览）；
+ * - 底部居中悬浮页码胶囊与「保存」按钮（白色图标 + 半透明深色圆底），保存把当前图片下载后写入系统相册
+ *   （Android 10+ 走 MediaStore 无需权限；Android 9 及以下首次保存时申请存储权限）；
+ * - 自己注册 BackHandler，返回键优先关闭预览而不是退出帖子。
  */
 @Composable
 fun ImageViewer(images: List<String>, initialIndex: Int, onDismiss: () -> Unit) {
@@ -83,12 +88,16 @@ fun ImageViewer(images: List<String>, initialIndex: Int, onDismiss: () -> Unit) 
     val pagerState = rememberPagerState(initialPage = start) { shown.size }
     // 当前图片放大期间禁止翻页，避免单指拖动图片时误触翻页
     var zoomed by remember { mutableStateOf(false) }
-    val colors = MiuixTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val toast = rememberToaster()
     var saving by remember { mutableStateOf(false) }
     var pendingSaveUrl by remember { mutableStateOf<String?>(null) }
+    // 打开动画：0 → 1 同时驱动透明度与缩放
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        appear.animateTo(1f, tween(durationMillis = OPEN_ANIM_MS, easing = FastOutSlowInEasing))
+    }
 
     fun saveImage(url: String) {
         if (saving) return
@@ -139,70 +148,68 @@ fun ImageViewer(images: List<String>, initialIndex: Int, onDismiss: () -> Unit) 
 
     BackHandler(onBack = onDismiss)
 
-    Box(Modifier.fillMaxSize().background(colors.surface)) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            userScrollEnabled = !zoomed,
-        ) { page ->
-            ZoomablePage(
-                url = shown[page],
-                page = page,
-                onSingleTap = onDismiss,
-                onZoomChanged = { zoomed = it },
-            )
-        }
-
-        Row(
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .fillMaxSize()
+                .graphicsLayer {
+                    val progress = appear.value
+                    alpha = progress
+                    val scale = 0.90f + 0.10f * progress
+                    scaleX = scale
+                    scaleY = scale
+                },
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(colors.surfaceContainerHigh)
-                    .clickable(enabled = !saving) { requestSaveCurrent() },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (saving) {
-                    InfiniteProgressIndicator(size = 18.dp, color = colors.onSurface)
-                } else {
-                    MiuixIcon(MiuixIcons.Symbol.Save, "保存图片", Modifier.size(19.dp), colors.onSurface)
-                }
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                userScrollEnabled = !zoomed,
+            ) { page ->
+                ZoomablePage(
+                    url = shown[page],
+                    page = page,
+                    onSingleTap = onDismiss,
+                    onZoomChanged = { zoomed = it },
+                )
             }
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(colors.surfaceContainerHigh)
-                    .clickable(onClick = onDismiss),
-                contentAlignment = Alignment.Center,
-            ) {
-                MiuixIcon(MiuixIcons.Symbol.Close1, "关闭预览", Modifier.size(20.dp), colors.onSurface)
-            }
-        }
 
-        if (shown.size > 1) {
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 20.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(colors.surfaceContainerHigh)
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                    .padding(bottom = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "${pagerState.currentPage + 1} / ${shown.size}",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colors.onSurface,
-                    maxLines = 1,
-                )
+                if (shown.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.18f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = "${pagerState.currentPage + 1} / ${shown.size}",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = Color.White,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.18f))
+                        .clickable(enabled = !saving) { requestSaveCurrent() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (saving) {
+                        InfiniteProgressIndicator(size = 20.dp, color = Color.White)
+                    } else {
+                        MiuixIcon(MiuixIcons.Symbol.Save, "保存图片", Modifier.size(21.dp), Color.White)
+                    }
+                }
             }
         }
     }

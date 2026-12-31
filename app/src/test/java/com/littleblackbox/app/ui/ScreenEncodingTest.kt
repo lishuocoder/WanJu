@@ -32,6 +32,8 @@ class ScreenEncodingTest {
         Screen.Drafts,
         Screen.Changelog,
         Screen.GameLibrary,
+        Screen.Web("https://www.xiaoheihe.cn/app/bbs/link/abc123", "帖子详情"),
+        Screen.Web("https://github.com/lishuocoder/WanJu/releases", ""),
     )
 
     @Test
@@ -56,6 +58,8 @@ class ScreenEncodingTest {
         assertNull(decodeScreen("post"))
         assertNull(decodeScreen("post\u001Fnot_a_number"))
         assertNull(decodeScreen("topic\u001Fxx\u001Fname"))
+        assertNull(decodeScreen("web"))
+        assertNull(decodeScreen("web\u001F\u001F标题"))
     }
 
     @Test

@@ -1,7 +1,5 @@
 package com.littleblackbox.app.ui.pages
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -183,7 +180,6 @@ private fun OfficialMessagesContent(navigator: AppNavigator, bottomInset: Dp) {
     val repo = Graph.repo
     val scope = rememberCoroutineScope()
     val toast = rememberToaster()
-    val context = LocalContext.current
     val pager = remember {
         PagedList<OfficialMessage>(keyOf = { officialMessageKey(it) }) { key ->
             val offset = key?.substringBefore('|')?.toIntOrNull() ?: 0
@@ -220,12 +216,7 @@ private fun OfficialMessagesContent(navigator: AppNavigator, bottomInset: Dp) {
                         when {
                             target?.linkId != null -> navigator.push(Screen.Post(target.linkId))
                             target?.userId != null -> navigator.push(Screen.User(target.userId))
-                            target?.url != null -> {
-                                val opened = runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.url)))
-                                }.isSuccess
-                                if (!opened) toast("未找到可打开网页的应用")
-                            }
+                            target?.url != null -> navigator.push(Screen.Web(target.url, item.title))
                             else -> toast("暂不支持在应用内打开这条消息")
                         }
                     },

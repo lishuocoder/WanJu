@@ -15,6 +15,7 @@ private val BR_REGEX = Regex("(?i)<br\\s*/?>")
 private val P_END_REGEX = Regex("(?i)</p\\s*>")
 private val IMG_TAG_REGEX = Regex("""(?i)<img\b[^>]*>""")
 private val IMG_ATTR_REGEX = Regex("""(?i)\b([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+private val HREF_ATTR_REGEX = Regex("""(?i)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 private val ENTITY_NUM_REGEX = Regex("&#(\\d+);")
 
 internal fun cleanUrl(raw: String): String {
@@ -184,7 +185,9 @@ internal fun parseLink(o: JsonObject, fallbackUser: UserBrief? = null): LinkItem
         imgs = imgs,
         videoUrl = videoUrl,
         videoThumb = videoThumb,
-        hasVideo = o.bool("has_video") || videoUrl.isNotBlank() || o.int("link_tag") == 1,
+        // 是否视频只看 has_video 标记或真实视频地址：实测接口会给部分图文 / 网页来源的帖子也返回 link_tag=1，
+        // 单凭 link_tag 判断会把这类帖子误当成视频（列表标「视频」、详情里却没有播放入口）
+        hasVideo = o.bool("has_video") || videoUrl.isNotBlank(),
         commentNum = o.int("comment_num"),
         awardNum = o.int("link_award_num"),
         downNum = o.int("down"),
@@ -612,6 +615,9 @@ private fun parseHtmlBlocks(rawHtml: String): HtmlBodyResult {
     var headingLevel = 0
     var boldDepth = 0
     var pendingPrefix: String? = null
+    // 正在收集的 <a> 链接：href 与锚文本在 buffer 里的起始位置；锚文本本身不含链接地址时在末尾补上（地址）
+    var anchorHref: String? = null
+    var anchorStart = -1
 
     fun appendText(text: String) {
         if (text.isEmpty()) return
@@ -635,6 +641,8 @@ private fun parseHtmlBlocks(rawHtml: String): HtmlBodyResult {
         boldChars = 0
         plainChars = 0
         pendingPrefix = null
+        anchorHref = null
+        anchorStart = -1
         val text = normalizeBlockText(raw)
         if (text.isBlank()) return
         blocks.add(
@@ -700,6 +708,26 @@ private fun parseHtmlBlocks(rawHtml: String): HtmlBodyResult {
                 }
                 "b", "strong" -> {
                     boldDepth = if (closing) (boldDepth - 1).coerceAtLeast(0) else boldDepth + 1
+                }
+                "a" -> {
+                    if (closing) {
+                        val href = anchorHref
+                        val start = anchorStart
+                        anchorHref = null
+                        anchorStart = -1
+                        // 锚文本不是完整 URL 时把目标地址补在括号里，正文文本里的链接识别才能把它变成可点击链接
+                        if (href != null && start in 0..buffer.length) {
+                            val anchorText = buffer.substring(start)
+                            if (!anchorText.contains(href, ignoreCase = true)) {
+                                appendText(if (anchorText.isBlank()) href else " ($href)")
+                            }
+                        }
+                    } else {
+                        val rawHref = HREF_ATTR_REGEX.find(token)?.let { it.groups[1]?.value ?: it.groups[2]?.value }.orEmpty()
+                        val href = cleanUrl(decodeHtmlEntities(rawHref))
+                        anchorHref = href.takeIf { it.isNotBlank() }
+                        anchorStart = if (anchorHref != null) buffer.length else -1
+                    }
                 }
             }
         } else {
@@ -1011,7 +1039,7 @@ internal fun parseDrafts(result: JsonObject, offset: Int = 0, limit: Int = 40): 
             description = stripHtml(o.str("description")).trim(),
             thumbs = parseImageList(o["thumbs"]).ifEmpty { parseImageList(o["imgs"]) },
             linkTag = linkTag,
-            hasVideo = o.bool("has_video") || linkTag == 1,
+            hasVideo = o.bool("has_video"),
             modifyAt = o.long("modify_at").takeIf { it != 0L } ?: o.long("create_at"),
         )
     }
@@ -1296,12 +1324,15 @@ internal fun parseGameDetail(result: JsonObject): GameDetail {
     var releaseDate = ""
     var developer = ""
     var publisher = ""
+    var dlcText = ""
     result.arr("menu_v2")?.objects().orEmpty().forEach { item ->
         val value = item.str("value").trim()
         when (item.str("type")) {
             "release_date" -> if (releaseDate.isBlank()) releaseDate = value
             "developer" -> if (developer.isBlank()) developer = value
             "publisher" -> if (publisher.isBlank()) publisher = value
+            // DLC 条目值是「查看4款」这类带动作词的文案，去掉前缀只留数量
+            "dlc" -> if (dlcText.isBlank()) dlcText = value.removePrefix("查看").trim()
         }
     }
     val platforms = result.arr("platforms_list")?.objects().orEmpty()
@@ -1336,6 +1367,68 @@ internal fun parseGameDetail(result: JsonObject): GameDetail {
     val scoreCount = commentStats?.let { st ->
         st.str("score_comment").toDoubleOrNull()?.toInt() ?: st.int("score_comment")
     } ?: 0
+    // 游戏数据（user_num.game_data[]）：每项是「名称 + 数值」，其中「15日在线趋势」没有数值、
+    // 只有 peak_values 曲线，单独解析成在线趋势点，其余作为统计卡片展示（值为 "-" 的占位项跳过）
+    val stats = ArrayList<GameStat>()
+    var onlineTrend: List<GameTrendPoint> = emptyList()
+    result.obj("user_num")?.arr("game_data")?.objects().orEmpty().forEach { item ->
+        val label = item.str("desc").trim()
+        val value = item.str("value").trim()
+        val peaks = item.arr("peak_values")?.objects().orEmpty()
+        if (peaks.isNotEmpty() && onlineTrend.isEmpty()) {
+            onlineTrend = peaks.mapNotNull { p ->
+                val count = p.long("peak_value").takeIf { it > 0L }
+                    ?: p.str("peak_value").replace(",", "").toLongOrNull()?.takeIf { it > 0L }
+                    ?: return@mapNotNull null
+                val time = p.long("time")
+                if (time <= 0L) null else GameTrendPoint(time, count)
+            }.sortedBy { it.time }
+        }
+        if (peaks.isEmpty() && label.isNotBlank() && value.isNotBlank() && value != "-") {
+            stats.add(GameStat(label = label, value = value, rank = item.str("rank").trim()))
+        }
+    }
+    // 价格（heybox_price）：cost_coin / original_coin 以 1000 盒币 = 1 元换算；免费游戏不展示价格信息
+    val isFree = result.bool("is_free")
+    val hbPrice = result.obj("heybox_price")
+    val price = if (hbPrice != null && !isFree) {
+        val coupon = hbPrice.obj("coupon_info")
+        GamePrice(
+            current = formatCoinYuan(hbPrice.long("cost_coin")),
+            original = formatCoinYuan(hbPrice.long("original_coin")),
+            discount = hbPrice.int("discount").coerceAtLeast(0),
+            isLowest = hbPrice.bool("is_lowest") || hbPrice.int("is_lowest") == 1,
+            newLowest = hbPrice.bool("new_lowest") || hbPrice.int("new_lowest") == 1,
+            couponDesc = coupon?.str("coupon_desc").orEmpty().trim(),
+            couponPrice = coupon?.str("final_price").orEmpty().trim(),
+        )
+    } else {
+        GamePrice()
+    }
+    // 评分分布（comment_stats.star_1 ~ star_5 为 1~5 星百分比）与期待人数
+    val stars = (1..5).mapNotNull { i -> commentStats?.str("star_$i")?.toFloatOrNull() }
+    val rating = if (stars.size == 5) {
+        GameRating(starPercents = stars, total = scoreCount, expectNum = commentStats?.int("expect_num") ?: 0)
+    } else {
+        GameRating(total = scoreCount, expectNum = commentStats?.int("expect_num") ?: 0)
+    }
+    // 多元评分维度（multidimensional_score_radar）
+    val radar = result.obj("multidimensional_score_radar")
+    val radarScores = radar?.arr("dimension_list")?.objects().orEmpty().mapNotNull { d ->
+        val dimName = d.str("dimension_name").trim()
+        val dimScore = d.str("score").trim()
+        if (dimName.isBlank() || dimScore.isBlank()) null else GameRadarScore(dimName, dimScore)
+    }
+    // 游戏特性（common_tags[].detail_list[]）：名称 → 说明，去重保序
+    val features = LinkedHashMap<String, String>()
+    result.arr("common_tags")?.objects().orEmpty().forEach { tag ->
+        tag.arr("detail_list")?.objects().orEmpty().forEach { d ->
+            val featureName = d.str("name").trim()
+            if (featureName.isNotBlank() && !features.containsKey(featureName)) {
+                features[featureName] = d.str("desc").trim()
+            }
+        }
+    }
     return GameDetail(
         appId = rawAppId,
         steamAppId = steamAppId,
@@ -1349,7 +1442,7 @@ internal fun parseGameDetail(result: JsonObject): GameDetail {
         followNum = result.int("follow_num"),
         followNumStr = result.str("follow_num_str").trim(),
         followed = followed,
-        isFree = result.bool("is_free"),
+        isFree = isFree,
         purchaseUrl = cleanUrl(result.str("purchase_url")),
         gameType = result.str("game_type").ifBlank { "pc" },
         description = stripHtml(result.str("about_the_game").ifBlank { result.str("description") }).trim(),
@@ -1362,7 +1455,25 @@ internal fun parseGameDetail(result: JsonObject): GameDetail {
         topicId = topic?.long("topic_id") ?: 0L,
         topicName = topic?.str("name").orEmpty().trim(),
         moreLike = moreLike,
+        stats = stats,
+        onlineTrend = onlineTrend,
+        price = price,
+        rating = rating,
+        radarScores = radarScores,
+        radarTotal = radar?.int("total_num") ?: 0,
+        features = features.entries.take(12).map { it.key to it.value },
+        dlcText = dlcText,
     )
+}
+
+/** 把盒币金额换算为元并去掉多余小数位（1000 盒币 = 1 元）：89400 → 89.4、298000 → 298。 */
+internal fun formatCoinYuan(coin: Long): String {
+    if (coin <= 0L) return ""
+    val whole = coin / 1000
+    val fraction = coin % 1000
+    if (fraction == 0L) return whole.toString()
+    val decimals = fraction.toString().padStart(3, '0').trimEnd('0')
+    return "$whole.$decimals"
 }
 
 /**
@@ -1400,6 +1511,39 @@ internal fun parseGameLibrary(result: JsonObject, limit: Int = 40): GameLibraryP
         )
     }
     return GameLibraryPage(items = items, hasMore = rawList.size >= limit)
+}
+
+/**
+ * 游戏搜索结果解析（/bbs/app/api/general/search/v1 且 search_type=game）：
+ * items[] 每项为 { type, info }，只取 type=game 的条目；info 含 steam_appid（无独立 appid 字段时当作游戏 ID）、
+ * name、image、appicon / icon、score、game_type、is_free 与 price（current / initial / discount），
+ * 结构与游戏库卡片一致，直接复用 [GameLibraryItem] 展示。
+ */
+internal fun parseGameSearch(result: JsonObject, limit: Int = 20): GameLibraryPage {
+    val rawItems = result.arr("items")?.objects().orEmpty()
+    val items = rawItems.mapNotNull { item ->
+        val info = item.obj("info") ?: return@mapNotNull null
+        if (item.str("type") != "game" && info.long("steam_appid") == 0L) return@mapNotNull null
+        val steamAppId = info.long("steam_appid").takeIf { it > 0L }
+            ?: info.long("appid").takeIf { it > 0L }
+            ?: return@mapNotNull null
+        val appId = info.long("appid").takeIf { it > 0L } ?: steamAppId
+        val price = info.obj("price")
+        GameLibraryItem(
+            appId = appId,
+            steamAppId = steamAppId,
+            name = info.str("name").trim(),
+            image = cleanUrl(info.str("image")),
+            icon = cleanUrl(info.str("appicon").ifBlank { info.str("icon") }),
+            score = info.str("score").trim(),
+            isFree = info.bool("is_free"),
+            priceCurrent = price?.str("current").orEmpty().trim(),
+            priceInitial = price?.str("initial").orEmpty().trim(),
+            discount = price?.int("discount") ?: 0,
+            gameType = info.str("game_type").ifBlank { "pc" },
+        )
+    }
+    return GameLibraryPage(items = items, hasMore = rawItems.size >= limit)
 }
 
 /** 构造举报表单：链接举报只带 link_id，评论举报只带 comment_id（与网页端一致，另一字段为空串）。 */

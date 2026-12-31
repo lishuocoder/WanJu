@@ -62,7 +62,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -83,13 +82,13 @@ import com.littleblackbox.app.ui.components.ImagePreviewHost
 import com.littleblackbox.app.ui.components.ImageViewer
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
 import com.littleblackbox.app.ui.components.LocalImagePreviewHost
+import com.littleblackbox.app.ui.components.LocalLinkOpener
 import com.littleblackbox.app.ui.components.LocalStatusBarScrimController
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.RiskNoticeDialog
 import com.littleblackbox.app.ui.components.rememberFloatingBarBlurStyle
 import com.littleblackbox.app.ui.components.StatusBarScrimController
 import com.littleblackbox.app.ui.components.UpdateAvailableDialog
-import com.littleblackbox.app.ui.components.rememberToaster
 import com.littleblackbox.app.ui.pages.AllCategoriesPage
 import com.littleblackbox.app.ui.pages.ChangelogPage
 import com.littleblackbox.app.ui.pages.DraftsPage
@@ -111,6 +110,7 @@ import com.littleblackbox.app.ui.pages.SearchPage
 import com.littleblackbox.app.ui.pages.SettingsPage
 import com.littleblackbox.app.ui.pages.TopicDetailPage
 import com.littleblackbox.app.ui.pages.UserProfilePage
+import com.littleblackbox.app.ui.pages.WebPage
 import com.littleblackbox.app.ui.pages.createHomePager
 import com.littleblackbox.app.ui.theme.AppTheme
 import dev.chrisbanes.haze.HazeInput
@@ -206,8 +206,6 @@ fun AppRoot() {
     val session = Graph.session
     val repo = Graph.repo
     val ui = Graph.ui.state
-    val uriHandler = LocalUriHandler.current
-    val toast = rememberToaster()
     val backStack = rememberSaveable(saver = ScreenStackSaver) { mutableStateListOf<Screen>() }
     // 切换动画状态：单栏导航器与平行窗口左侧列表导航器挂在同一个回退栈上，共享同一份动画状态
     val navTransitions = remember(backStack) { NavTransitions() }
@@ -287,9 +285,14 @@ fun AppRoot() {
             .union(WindowInsets.displayCutout)
             .asPaddingValues()
             .calculateTopPadding()
+        // 文本中的外部链接统一在应用内网页页打开：由根布局提供入口，正文 / 评论 / 消息里的链接共用
+        val linkOpener: (String, String?) -> Unit = remember(navigator) {
+            { url, title -> navigator.push(Screen.Web(url, title.orEmpty())) }
+        }
         CompositionLocalProvider(
             LocalStatusBarScrimController provides scrimController,
             LocalImagePreviewHost provides imagePreviewHost,
+            LocalLinkOpener provides linkOpener,
         ) {
         // 根 Scaffold：不放置任何栏，只作为全局弹窗宿主（MiuixPopupHost）。
         // miuix 的 OverlayDialog 默认 renderInRootScaffold = true，会注册到最外层 Scaffold 的弹窗宿主；
@@ -420,9 +423,7 @@ fun AppRoot() {
                     onDismiss = { autoUpdateRelease = null },
                     onDownload = {
                         autoUpdateRelease = null
-                        if (runCatching { uriHandler.openUri(UpdateChecker.RELEASES_URL) }.isFailure) {
-                            toast("没有可用的浏览器，无法打开链接")
-                        }
+                        navigator.push(Screen.Web(UpdateChecker.RELEASES_URL, "版本发布"))
                     },
                 )
             }
@@ -561,6 +562,7 @@ private fun DetailSlot(entry: DetailSlotEntry, navigator: AppNavigator) {
             Screen.Drafts -> DraftsPage(navigator)
             Screen.Changelog -> ChangelogPage(navigator)
             Screen.GameLibrary -> GameLibraryPage(navigator)
+            is Screen.Web -> WebPage(screen.url, screen.title, navigator)
         }
     }
 }
