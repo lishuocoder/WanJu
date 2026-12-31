@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,7 +42,6 @@ import com.littleblackbox.app.data.HOME_FEED_LAYOUT_LIST
 import com.littleblackbox.app.data.HOME_FEED_LAYOUT_WATERFALL
 import com.littleblackbox.app.ui.AppNavigator
 import com.littleblackbox.app.ui.Screen
-import com.littleblackbox.app.ui.components.ActionTextButton
 import com.littleblackbox.app.ui.components.BottomNavOrderEditor
 import com.littleblackbox.app.ui.components.EmojiText
 import com.littleblackbox.app.ui.components.MiuixIcon
@@ -58,7 +56,6 @@ import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -78,7 +75,7 @@ private const val DEFAULT_ARTICLE_PARAGRAPH_DP = 20
  * - 阅读体验（正文排版）：字体大小（14~26 sp，每格 1）、行高（1.20~2.40 ×，每格 0.10）、
  *   段间距（8~40 dp，每格 2），滑动时实时预览数值、松手后保存，仅作用于帖子正文；
  * - 账号：登录（支持手机验证码与扫码）、清除本地登录信息；
- * - 关于：版本、启动时自动检查更新（开关）、更新日志与免责声明。
+ * - 关于：跳转到独立的「关于玩聚」页（版本、检查更新、启动时自动检查更新、GitHub 仓库、更新日志、免责声明与开源许可）。
  */
 @Composable
 fun SettingsPage(navigator: AppNavigator) {
@@ -86,7 +83,6 @@ fun SettingsPage(navigator: AppNavigator) {
     val uiStore = Graph.ui
     val s = uiStore.state
     val toast = rememberToaster()
-    var showAbout by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     // 正文排版滑块的草稿值：拖动时实时更新显示，松手（onValueChangeFinished）才写入并持久化
     var fontSizeSp by remember { mutableIntStateOf(s.articleFontSizeSp) }
@@ -442,31 +438,11 @@ fun SettingsPage(navigator: AppNavigator) {
                 item(key = "about_title") { SectionTitle("关于") }
                 item(key = "about_card") {
                     Card(modifier = Modifier.fillMaxWidth()) {
-                        Column {
-                            ArrowPreference(
-                                title = "版本",
-                                summary = "${BuildConfig.VERSION_NAME} · 玩聚，基于 miuix 的第三方小黑盒社区客户端",
-                            )
-                            ItemDivider()
-                            SwitchPreference(
-                                checked = s.autoCheckUpdate,
-                                onCheckedChange = { v -> uiStore.update { it.copy(autoCheckUpdate = v) } },
-                                title = "启动时自动检查更新",
-                                summary = "打开应用时自动检查 GitHub 最新版本，有新版本弹窗提示；关闭后仍可在「我的」页手动检查",
-                            )
-                            ItemDivider()
-                            ArrowPreference(
-                                title = "更新日志",
-                                summary = "查看当前版本与历史版本的更新内容",
-                                onClick = { navigator.push(Screen.Changelog) },
-                            )
-                            ItemDivider()
-                            ArrowPreference(
-                                title = "免责声明",
-                                summary = "仅用于学习交流，与小黑盒官方无关",
-                                onClick = { showAbout = true },
-                            )
-                        }
+                        ArrowPreference(
+                            title = "关于玩聚",
+                            summary = "版本 v${BuildConfig.VERSION_NAME}、检查更新、GitHub 仓库、更新日志与免责声明",
+                            onClick = { navigator.push(Screen.About) },
+                        )
                     }
                 }
 
@@ -492,33 +468,10 @@ fun SettingsPage(navigator: AppNavigator) {
             )
         }
     }
-
-    if (showAbout) {
-        OverlayDialog(
-            show = showAbout,
-            title = "免责声明",
-            summary = "本应用是非官方的第三方学习项目，与小黑盒官方没有任何关联。\n\n" +
-                "应用内展示的内容均来自小黑盒公开网页端接口，版权归原作者与平台所有。本项目不提供任何内容存储、修改或分发服务，也不鼓励任何形式的滥用。\n\n" +
-                "请勿将本应用用于商业用途；因使用本应用产生的一切后果由使用者自行承担。",
-            onDismissRequest = { showAbout = false },
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                ActionTextButton(
-                    text = "我知道了",
-                    onClick = { showAbout = false },
-                    modifier = Modifier.fillMaxWidth(),
-                    primary = true,
-                )
-            }
-        }
-    }
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     SmallTitle(
         text = text,
         insideMargin = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
@@ -526,7 +479,7 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun ItemDivider() {
+internal fun ItemDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(horizontal = 16.dp),
         color = MiuixTheme.colorScheme.dividerLine,

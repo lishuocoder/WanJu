@@ -37,6 +37,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Email
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 顶栏返回按钮（onClick 放在最后，支持 `BackIconButton { ... }` 尾随 lambda 写法）。 */
@@ -137,6 +138,14 @@ fun LargeTitleTopAppBar(
 fun MessageCenterIconButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = modifier, minWidth = 44.dp, minHeight = 44.dp) {
         MiuixIcon(MiuixIcons.Symbol.Email, "消息中心", Modifier.size(22.dp))
+    }
+}
+
+/** 顶栏右上角的设置入口（齿轮图标）；onClick 放最后，支持 `SettingsIconButton { ... }` 尾随 lambda 写法。 */
+@Composable
+fun SettingsIconButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = modifier, minWidth = 44.dp, minHeight = 44.dp) {
+        MiuixIcon(MiuixIcons.Symbol.Settings, "设置", Modifier.size(22.dp))
     }
 }
 

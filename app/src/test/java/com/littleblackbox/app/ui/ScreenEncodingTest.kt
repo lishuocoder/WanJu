@@ -27,6 +27,7 @@ class ScreenEncodingTest {
         Screen.Publish(9988776655L, asDraft = true),
         Screen.Login,
         Screen.Settings,
+        Screen.About,
         Screen.Messages,
         Screen.History,
         Screen.Drafts,

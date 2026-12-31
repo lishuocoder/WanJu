@@ -3,6 +3,7 @@ package com.littleblackbox.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -54,6 +55,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -101,6 +103,7 @@ import com.littleblackbox.app.ui.components.UpdateAvailableDialog
 import com.littleblackbox.app.ui.components.bottomNavLabels
 import com.littleblackbox.app.ui.components.rememberBarBackdrop
 import com.littleblackbox.app.ui.components.rememberBottomNavIcons
+import com.littleblackbox.app.ui.pages.AboutPage
 import com.littleblackbox.app.ui.pages.AllCategoriesPage
 import com.littleblackbox.app.ui.pages.ChangelogPage
 import com.littleblackbox.app.ui.pages.DraftsPage
@@ -148,6 +151,51 @@ private const val TAB_SLIDE_FRACTION = 4
 
 /** 「一镜到底」转场时详情页容器在卡片状态下的圆角（与列表卡片圆角一致）。 */
 private val CARD_HERO_CORNER_RADIUS = 16.dp
+
+/** 一镜到底入场时长（毫秒）：比普通滑入稍长，容器展开更从容。 */
+private const val HERO_ENTER_DURATION_MILLIS = 360
+
+/** 一镜到底退场时长（毫秒）。 */
+private const val HERO_EXIT_DURATION_MILLIS = 280
+
+/**
+ * 一镜到底的入场 / 退场缓动：
+ * 入场用强调减速曲线（起步快、到位慢），展开到位时自然收住；退场用柔和减速曲线，收缩回卡片时轻轻落定。
+ */
+private val HeroEnterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val HeroExitEasing = CubicBezierEasing(0.3f, 0f, 0.2f, 1f)
+
+/** 一镜到底入场时正文淡入的进度区间（容器展开到 18% 开始显示内容，65% 完全显示）。 */
+private const val HERO_CONTENT_FADE_IN_START = 0.18f
+private const val HERO_CONTENT_FADE_IN_END = 0.65f
+
+/** 一镜到底退场时正文在容器开始收缩的前 45% 内淡出，留下卡片底色的空容器继续收缩。 */
+private const val HERO_CONTENT_FADE_OUT_FRACTION = 0.45f
+
+/** 一镜到底容器与底层卡片的交叉淡入 / 淡出所占进度：入场开头淡入，退场结尾淡出。 */
+private const val HERO_CONTAINER_FADE_IN = 0.14f
+private const val HERO_CONTAINER_FADE_OUT = 0.16f
+
+/**
+ * 一镜到底转场中正文内容的透明度：
+ * 入场时容器先以卡片底色展开、正文随后淡入；退场时正文先淡出，容器再收缩回卡片位置。
+ */
+internal fun heroContentAlpha(progress: Float, exiting: Boolean): Float =
+    if (exiting) {
+        val remaining = 1f - progress
+        (1f - remaining / HERO_CONTENT_FADE_OUT_FRACTION).coerceIn(0f, 1f)
+    } else {
+        ((progress - HERO_CONTENT_FADE_IN_START) / (HERO_CONTENT_FADE_IN_END - HERO_CONTENT_FADE_IN_START))
+            .coerceIn(0f, 1f)
+    }
+
+/** 一镜到底容器的整体透明度：入场开头淡入覆盖卡片、退场结尾淡出交还卡片，中间保持不透明。 */
+internal fun heroContainerAlpha(progress: Float, exiting: Boolean): Float =
+    if (exiting) {
+        (progress / HERO_CONTAINER_FADE_OUT).coerceIn(0f, 1f)
+    } else {
+        (progress / HERO_CONTAINER_FADE_IN).coerceIn(0f, 1f)
+    }
 
 /**
  * 是否启用平行窗口（双栏）布局：
@@ -518,27 +566,44 @@ private fun DetailSlot(
     navigator: AppNavigator,
     allowCardTransition: Boolean = true,
 ) {
-    // 入栈进度：0f = 在右侧屏外（或卡片位置），1f = 停在原位；不需要入场动画的页面直接为 1f
+    // 每次 push / replace 只播一次入场动画：折叠 / 展开切换平行窗口导致页面重建时不重复播放
     val playEnter = remember {
-        // 每次 push / replace 只播一次入场动画：折叠 / 展开切换平行窗口导致页面重建时不重复播放
         entry.animateEnter && navigator.transitions.beginEnterAnimation()
     }
-    val enter = remember { Animatable(if (playEnter) 0f else 1f) }
+    // 转场进度：0f = 卡片位置（一镜到底）或屏幕右侧（普通页面），1f = 停在原位。
+    // 入场 0→1 与退场 1→0 共用同一进度：转场中途被返回打断时能从当前位置平滑折返，不会跳回起点或终点
+    val progress = remember { Animatable(if (playEnter) 0f else 1f) }
     // 「一镜到底」来源矩形：从列表卡片点开时记下卡片位置（只取一次），返回时收缩回同一个位置
     val heroOrigin = remember {
         if (playEnter) navigator.transitions.takeEnterOrigin() else null
     }?.takeIf { allowCardTransition && it.width > 1f && it.height > 1f }
-    // 退出进度：0f = 停在原位，1f = 完全滑出到右侧（或完全收缩回卡片）
-    val exit = remember { Animatable(0f) }
+    // 是否处于退场（播放收缩 / 滑出动画）
+    val exiting = entry.exitId != null
     val cornerRadiusPx = with(LocalDensity.current) { CARD_HERO_CORNER_RADIUS.toPx() }
+    val pageSurface = MiuixTheme.colorScheme.surface
+    val cardContainer = MiuixTheme.colorScheme.surfaceContainer
     LaunchedEffect(Unit) {
-        if (enter.value < 1f) {
-            enter.animateTo(1f, tween(NAV_ENTER_DURATION_MILLIS, easing = FastOutSlowInEasing))
+        if (progress.value < 1f) {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = if (heroOrigin != null) {
+                    tween(HERO_ENTER_DURATION_MILLIS, easing = HeroEnterEasing)
+                } else {
+                    tween(NAV_ENTER_DURATION_MILLIS, easing = FastOutSlowInEasing)
+                },
+            )
         }
     }
     LaunchedEffect(entry.exitId) {
         val id = entry.exitId ?: return@LaunchedEffect
-        exit.animateTo(1f, tween(NAV_EXIT_DURATION_MILLIS, easing = FastOutLinearInEasing))
+        progress.animateTo(
+            targetValue = 0f,
+            animationSpec = if (heroOrigin != null) {
+                tween(HERO_EXIT_DURATION_MILLIS, easing = HeroExitEasing)
+            } else {
+                tween(NAV_EXIT_DURATION_MILLIS, easing = FastOutLinearInEasing)
+            },
+        )
         navigator.clearExiting(id)
     }
     val screen = entry.screen
@@ -548,13 +613,12 @@ private fun DetailSlot(
             .graphicsLayer {
                 // graphicsLayer 的 lambda 是增量赋值：未赋值的属性会保留上一帧的值，
                 // 所以这里每帧都无条件写入，避免动画结束帧残留微小的偏移 / 透明度
-                val exitValue = exit.value
-                val enterValue = enter.value
+                val p = progress.value
                 val origin = heroOrigin
                 if (origin != null && size.width > 1f && size.height > 1f) {
                     // 一镜到底：详情页容器在「卡片矩形」与「全屏」之间变形（位置 + 尺寸 + 圆角）。
-                    // collapse：0 = 全屏，1 = 正好落在卡片位置；入场从 1 收到 0，退场从 0 放到 1
-                    val collapse = if (exitValue > 0f) exitValue else 1f - enterValue
+                    // collapse：0 = 全屏，1 = 正好落在卡片位置
+                    val collapse = 1f - p
                     val targetScaleX = (origin.width / size.width).coerceIn(0.02f, 1f)
                     val targetScaleY = (origin.height / size.height).coerceIn(0.02f, 1f)
                     transformOrigin = TransformOrigin(0f, 0f)
@@ -565,8 +629,8 @@ private fun DetailSlot(
                     // 完全展开（collapse == 0）时不裁剪图层；变形过程中按进度圆角裁剪
                     shape = if (collapse > 0f) RoundedCornerShape(cornerRadiusPx * collapse) else RectangleShape
                     clip = collapse > 0f
-                    // 退场最后 20% 淡出，把画面交还给原位置的卡片
-                    alpha = if (exitValue > 0.8f) ((1f - exitValue) / 0.2f).coerceIn(0f, 1f) else 1f
+                    // 入场开头淡入覆盖卡片、退场结尾淡出交还卡片，中间保持不透明
+                    alpha = heroContainerAlpha(p, exiting)
                 } else {
                     // 普通二级页面（或平行窗口）：保持原有从右侧滑入 / 向右滑出
                     transformOrigin = TransformOrigin.Center
@@ -574,16 +638,22 @@ private fun DetailSlot(
                     clip = false
                     scaleX = 1f
                     scaleY = 1f
-                    translationX = if (exitValue > 0f) {
-                        size.width * exitValue
-                    } else {
-                        size.width * (1f - enterValue)
-                    }
+                    translationX = size.width * (1f - p)
                     translationY = 0f
-                    alpha = if (exitValue > 0f) 1f else enterValue
+                    alpha = if (exiting) 1f else p
                 }
             }
-            .background(MiuixTheme.colorScheme.surface)
+            .then(
+                if (heroOrigin != null) {
+                    // 一镜到底：正文未显示时容器保持列表卡片的底色，随正文淡入过渡到页面底色，避免点击瞬间底色跳变
+                    Modifier.drawBehind {
+                        val content = heroContentAlpha(progress.value, exiting)
+                        drawRect(color = androidx.compose.ui.graphics.lerp(cardContainer, pageSurface, content))
+                    }
+                } else {
+                    Modifier.background(pageSurface)
+                },
+            )
             // 非栈顶 / 正在退出的页面：不参与无障碍
             .then(if (entry.isTop) Modifier else Modifier.clearAndSetSemantics { })
             // 深层页面：保活但不绘制
@@ -605,12 +675,8 @@ private fun DetailSlot(
                 .then(
                     if (heroOrigin != null) {
                         Modifier.graphicsLayer {
-                            // 一镜到底：正文内容先淡入 / 先淡出，容器底色保持不透明，表现「卡片展开成页面」
-                            alpha = if (exit.value > 0f) {
-                                (1f - exit.value / 0.6f).coerceIn(0f, 1f)
-                            } else {
-                                enter.value
-                            }
+                            // 一镜到底：正文内容比容器晚一步淡入、早一步淡出，表现「卡片展开成页面 / 页面收回成卡片」
+                            alpha = heroContentAlpha(progress.value, exiting)
                         }
                     } else {
                         Modifier
@@ -630,6 +696,7 @@ private fun DetailSlot(
                 is Screen.Publish -> PublishPage(navigator, editLinkId = screen.editLinkId, asDraft = screen.asDraft)
                 Screen.Login -> LoginPage(navigator)
                 Screen.Settings -> SettingsPage(navigator)
+                Screen.About -> AboutPage(navigator)
                 Screen.Messages -> MessagesPage(navigator)
                 Screen.History -> HistoryPage(navigator)
                 Screen.Drafts -> DraftsPage(navigator)
