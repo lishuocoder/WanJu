@@ -9,6 +9,12 @@ import androidx.compose.runtime.setValue
 const val HOME_FEED_LAYOUT_LIST = 0
 const val HOME_FEED_LAYOUT_WATERFALL = 1
 
+/** 底栏样式：0 = 经典（整条贴底），1 = 悬浮胶囊，2 = OS4 玻璃，3 = 液体玻璃。 */
+const val BOTTOM_BAR_CLASSIC = 0
+const val BOTTOM_BAR_FLOATING = 1
+const val BOTTOM_BAR_OS4 = 2
+const val BOTTOM_BAR_LIQUID_GLASS = 3
+
 /**
  * 界面偏好：对应 miuix 示例设置页里的布局选项（顶栏 / 导航栏 / 悬浮组件 / FPS 监视器）。
  * 每一项都会真实影响界面，并持久化到本机 SharedPreferences。
@@ -21,8 +27,11 @@ data class UiSettings(
     val showNavigationBar: Boolean = true,
     val navigationBarMode: Int = 0,
     val showNavigationBarBadge: Boolean = false,
-    val useFloatingNavigationBar: Boolean = true,
+    /** 底栏样式，见 [BOTTOM_BAR_CLASSIC] / [BOTTOM_BAR_FLOATING] / [BOTTOM_BAR_OS4] / [BOTTOM_BAR_LIQUID_GLASS]。 */
+    val bottomBarStyle: Int = BOTTOM_BAR_FLOATING,
     val floatingNavigationBarPosition: Int = 0,
+    /** 底栏页面顺序（[BottomNavOrder] 页面 ID 列表，始终包含全部 4 个页面）。 */
+    val bottomNavOrder: List<Int> = BottomNavOrder.default,
     val showFloatingToolbar: Boolean = false,
     val showFloatingActionButton: Boolean = false,
     val floatingActionButtonPosition: Int = 2,
@@ -42,7 +51,9 @@ class UiSettingsStore(context: Context) {
         private set
 
     fun update(transform: (UiSettings) -> UiSettings) {
-        val next = transform(state)
+        val next = transform(state).let {
+            it.copy(bottomNavOrder = BottomNavOrder.normalize(it.bottomNavOrder))
+        }
         state = next
         prefs.edit()
             .putBoolean(KEY_FPS, next.showFpsMonitor)
@@ -51,8 +62,11 @@ class UiSettingsStore(context: Context) {
             .putBoolean(KEY_NAV_BAR, next.showNavigationBar)
             .putInt(KEY_NAV_MODE, next.navigationBarMode.coerceIn(0, 2))
             .putBoolean(KEY_NAV_BADGE, next.showNavigationBarBadge)
-            .putBoolean(KEY_FLOATING_NAV, next.useFloatingNavigationBar)
+            .putInt(KEY_BOTTOM_BAR, next.bottomBarStyle.coerceIn(BOTTOM_BAR_CLASSIC, BOTTOM_BAR_LIQUID_GLASS))
+            // 兼容旧版本（1.1.9 及之前只保存「是否悬浮底栏」布尔开关）：只有选中悬浮样式时才写 true
+            .putBoolean(KEY_FLOATING_NAV, next.bottomBarStyle == BOTTOM_BAR_FLOATING)
             .putInt(KEY_FLOATING_NAV_POS, next.floatingNavigationBarPosition.coerceIn(0, 2))
+            .putString(KEY_BOTTOM_NAV_ORDER, BottomNavOrder.encode(next.bottomNavOrder))
             .putBoolean(KEY_FLOATING_TOOLBAR, next.showFloatingToolbar)
             .putBoolean(KEY_FAB, next.showFloatingActionButton)
             .putInt(KEY_FAB_POS, next.floatingActionButtonPosition.coerceIn(0, 2))
@@ -71,8 +85,9 @@ class UiSettingsStore(context: Context) {
         showNavigationBar = prefs.getBoolean(KEY_NAV_BAR, true),
         navigationBarMode = prefs.getInt(KEY_NAV_MODE, 0).coerceIn(0, 2),
         showNavigationBarBadge = prefs.getBoolean(KEY_NAV_BADGE, false),
-        useFloatingNavigationBar = prefs.getBoolean(KEY_FLOATING_NAV, true),
+        bottomBarStyle = loadBottomBarStyle(),
         floatingNavigationBarPosition = prefs.getInt(KEY_FLOATING_NAV_POS, 0).coerceIn(0, 2),
+        bottomNavOrder = BottomNavOrder.decode(prefs.getString(KEY_BOTTOM_NAV_ORDER, null)),
         showFloatingToolbar = prefs.getBoolean(KEY_FLOATING_TOOLBAR, false),
         showFloatingActionButton = prefs.getBoolean(KEY_FAB, false),
         floatingActionButtonPosition = prefs.getInt(KEY_FAB_POS, 2).coerceIn(0, 2),
@@ -82,6 +97,16 @@ class UiSettingsStore(context: Context) {
         autoCheckUpdate = prefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true),
     )
 
+    /** 读取底栏样式；首次从旧版本升级时沿用原来的「悬浮底栏」开关（默认开启 → 悬浮样式）。 */
+    private fun loadBottomBarStyle(): Int =
+        if (prefs.contains(KEY_BOTTOM_BAR)) {
+            prefs.getInt(KEY_BOTTOM_BAR, BOTTOM_BAR_FLOATING).coerceIn(BOTTOM_BAR_CLASSIC, BOTTOM_BAR_LIQUID_GLASS)
+        } else if (prefs.getBoolean(KEY_FLOATING_NAV, true)) {
+            BOTTOM_BAR_FLOATING
+        } else {
+            BOTTOM_BAR_CLASSIC
+        }
+
     companion object {
         private const val KEY_FPS = "show_fps_monitor"
         private const val KEY_HOME_FEED_LAYOUT = "home_feed_layout"
@@ -89,8 +114,10 @@ class UiSettingsStore(context: Context) {
         private const val KEY_NAV_BAR = "show_navigation_bar"
         private const val KEY_NAV_MODE = "navigation_bar_mode"
         private const val KEY_NAV_BADGE = "show_navigation_bar_badge"
+        private const val KEY_BOTTOM_BAR = "bottom_bar_style"
         private const val KEY_FLOATING_NAV = "use_floating_navigation_bar"
         private const val KEY_FLOATING_NAV_POS = "floating_navigation_bar_position"
+        private const val KEY_BOTTOM_NAV_ORDER = "bottom_nav_order"
         private const val KEY_FLOATING_TOOLBAR = "show_floating_toolbar"
         private const val KEY_FAB = "show_floating_action_button"
         private const val KEY_FAB_POS = "floating_action_button_position"

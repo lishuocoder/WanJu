@@ -35,12 +35,16 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.roundToInt
 import com.littleblackbox.app.BuildConfig
+import com.littleblackbox.app.data.BOTTOM_BAR_CLASSIC
+import com.littleblackbox.app.data.BOTTOM_BAR_FLOATING
+import com.littleblackbox.app.data.BOTTOM_BAR_LIQUID_GLASS
 import com.littleblackbox.app.data.Graph
 import com.littleblackbox.app.data.HOME_FEED_LAYOUT_LIST
 import com.littleblackbox.app.data.HOME_FEED_LAYOUT_WATERFALL
 import com.littleblackbox.app.ui.AppNavigator
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.ActionTextButton
+import com.littleblackbox.app.ui.components.BottomNavOrderEditor
 import com.littleblackbox.app.ui.components.EmojiText
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.SubPageScaffold
@@ -67,8 +71,9 @@ private const val DEFAULT_ARTICLE_PARAGRAPH_DP = 20
 
 /**
  * 设置页：
- * - 界面布局：首页信息流样式（列表 / 瀑布流）/ 顶栏 / 底部导航栏（普通样式或悬浮胶囊）/ 导航角标 / 悬浮工具栏 / 悬浮按钮 / FPS 监视器，
- *   对应 miuix 示例里的布局选项，全部即时生效并持久化在本机；
+ * - 界面布局：首页信息流样式（列表 / 瀑布流）/ 顶栏 / 底部导航栏（经典、悬浮胶囊、OS4 玻璃、液体玻璃四种样式）/ 导航角标 /
+ *   悬浮工具栏 / 悬浮按钮 / FPS 监视器，对应 miuix 示例里的布局选项，全部即时生效并持久化在本机；
+ * - 底栏排序：按住手柄上下拖动调整 4 个主页面在底栏上的顺序；
  * - 外观：主题模式（跟随系统 / 浅色 / 深色）；
  * - 阅读体验（正文排版）：字体大小（14~26 sp，每格 1）、行高（1.20~2.40 ×，每格 0.10）、
  *   段间距（8~40 dp，每格 2），滑动时实时预览数值、松手后保存，仅作用于帖子正文；
@@ -140,40 +145,48 @@ fun SettingsPage(navigator: AppNavigator) {
                             )
                             if (s.showNavigationBar) {
                                 ItemDivider()
+                                OverlayDropdownPreference(
+                                    items = BottomBarStyleOptions,
+                                    selectedIndex = s.bottomBarStyle.coerceIn(BOTTOM_BAR_CLASSIC, BOTTOM_BAR_LIQUID_GLASS),
+                                    title = "底栏样式",
+                                    summary = "经典整条贴底 / 悬浮胶囊 / OS4 玻璃 / 液体玻璃；玻璃与液体效果需要 Android 13 及以上，低版本自动降级",
+                                    onSelectedIndexChange = { v ->
+                                        uiStore.update { it.copy(bottomBarStyle = v) }
+                                    },
+                                )
+                                ItemDivider()
                                 SwitchPreference(
                                     checked = s.showNavigationBarBadge,
                                     onCheckedChange = { v -> uiStore.update { it.copy(showNavigationBarBadge = v) } },
                                     title = "显示导航角标",
                                     summary = "在「首页」标签上显示小圆点角标",
                                 )
-                                ItemDivider()
-                                SwitchPreference(
-                                    checked = s.useFloatingNavigationBar,
-                                    onCheckedChange = { v -> uiStore.update { it.copy(useFloatingNavigationBar = v) } },
-                                    title = "使用悬浮导航栏",
-                                    summary = "胶囊形悬浮导航栏，替代默认的整条底部导航",
-                                )
-                                ItemDivider()
-                                if (s.useFloatingNavigationBar) {
-                                    OverlayDropdownPreference(
-                                        items = FloatingNavPositionOptions,
-                                        selectedIndex = s.floatingNavigationBarPosition.coerceIn(0, 2),
-                                        title = "悬浮导航栏位置",
-                                        summary = "悬浮导航栏在屏幕底部的水平位置",
-                                        onSelectedIndexChange = { v ->
-                                            uiStore.update { it.copy(floatingNavigationBarPosition = v) }
-                                        },
-                                    )
-                                } else {
-                                    OverlayDropdownPreference(
-                                        items = NavigationBarModeOptions,
-                                        selectedIndex = s.navigationBarMode.coerceIn(0, 2),
-                                        title = "导航栏样式",
-                                        summary = "导航项文字与图标的显示方式",
-                                        onSelectedIndexChange = { v ->
-                                            uiStore.update { it.copy(navigationBarMode = v) }
-                                        },
-                                    )
+                                when (s.bottomBarStyle) {
+                                    BOTTOM_BAR_FLOATING -> {
+                                        ItemDivider()
+                                        OverlayDropdownPreference(
+                                            items = FloatingNavPositionOptions,
+                                            selectedIndex = s.floatingNavigationBarPosition.coerceIn(0, 2),
+                                            title = "悬浮导航栏位置",
+                                            summary = "悬浮导航栏在屏幕底部的水平位置",
+                                            onSelectedIndexChange = { v ->
+                                                uiStore.update { it.copy(floatingNavigationBarPosition = v) }
+                                            },
+                                        )
+                                    }
+                                    BOTTOM_BAR_CLASSIC -> {
+                                        ItemDivider()
+                                        OverlayDropdownPreference(
+                                            items = NavigationBarModeOptions,
+                                            selectedIndex = s.navigationBarMode.coerceIn(0, 2),
+                                            title = "导航栏样式",
+                                            summary = "导航项文字与图标的显示方式",
+                                            onSelectedIndexChange = { v ->
+                                                uiStore.update { it.copy(navigationBarMode = v) }
+                                            },
+                                        )
+                                    }
+                                    else -> Unit
                                 }
                             }
                             ItemDivider()
@@ -210,6 +223,27 @@ fun SettingsPage(navigator: AppNavigator) {
                                 summary = "在屏幕右上角实时显示当前帧率",
                             )
                         }
+                    }
+                }
+
+                // ---------------- 底栏排序 ----------------
+                if (s.showNavigationBar) {
+                    item(key = "nav_order_title") { SectionTitle("底栏排序") }
+                    item(key = "nav_order_card") {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            BottomNavOrderEditor(
+                                order = s.bottomNavOrder,
+                                onOrderChange = { order -> uiStore.update { it.copy(bottomNavOrder = order) } },
+                            )
+                        }
+                    }
+                    item(key = "nav_order_hint") {
+                        Text(
+                            text = "按住右侧手柄上下拖动，调整首页 / 热榜 / 搜索 / 我的在底栏上的位置，松手后自动保存。",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
                     }
                 }
 
@@ -543,6 +577,7 @@ private fun ReadingSliderItem(
 }
 
 private val HomeFeedLayoutOptions = listOf("列表", "瀑布流")
+private val BottomBarStyleOptions = listOf("经典", "悬浮", "OS4 玻璃", "液体玻璃")
 private val NavigationBarModeOptions = listOf("图标和文字", "仅图标", "图标和选中文字")
 private val FloatingNavPositionOptions = listOf("居中", "靠左", "靠右")
 private val FabPositionOptions = listOf("靠左", "居中", "靠右")

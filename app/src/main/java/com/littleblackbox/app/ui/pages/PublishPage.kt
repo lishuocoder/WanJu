@@ -96,7 +96,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.AddCircle
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Messages
 import top.yukonga.miuix.kmp.icon.symbol.Ok
@@ -1252,7 +1252,7 @@ private fun RemovableChip(
         )
         Spacer(Modifier.width(if (small) 3.dp else 4.dp))
         MiuixIcon(
-            MiuixIcons.Symbol.Close1,
+            MiuixIcons.Symbol.Close,
             removeDescription,
             Modifier.size(if (small) 12.dp else 13.dp),
             MiuixTheme.colorScheme.onTertiaryContainer,
@@ -1707,7 +1707,7 @@ private fun BoxScope.RemoveImageButton(contentDescription: String, onClick: () -
         contentAlignment = Alignment.Center,
     ) {
         MiuixIcon(
-            MiuixIcons.Symbol.Close1,
+            MiuixIcons.Symbol.Close,
             contentDescription,
             Modifier.size(13.dp),
             Color.White,

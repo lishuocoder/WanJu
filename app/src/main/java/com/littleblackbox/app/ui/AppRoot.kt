@@ -55,8 +55,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -69,26 +72,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import com.littleblackbox.app.BuildConfig
 import com.littleblackbox.app.data.AppRelease
+import com.littleblackbox.app.data.BOTTOM_BAR_CLASSIC
+import com.littleblackbox.app.data.BOTTOM_BAR_LIQUID_GLASS
+import com.littleblackbox.app.data.BottomNavOrder
 import com.littleblackbox.app.data.Graph
 import com.littleblackbox.app.data.LinkItem
 import com.littleblackbox.app.data.RiskNoticeStore
 import com.littleblackbox.app.data.UiSettings
 import com.littleblackbox.app.data.UpdateChecker
 import com.littleblackbox.app.data.compareVersions
-import com.littleblackbox.app.ui.components.HotRankIcon
+import com.littleblackbox.app.ui.components.AppBottomBar
+import com.littleblackbox.app.ui.components.BottomNavItem
+import com.littleblackbox.app.ui.components.CardTransitionController
 import com.littleblackbox.app.ui.components.ImagePreviewHost
 import com.littleblackbox.app.ui.components.ImageViewer
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalCardTransitionController
 import com.littleblackbox.app.ui.components.LocalImagePreviewHost
 import com.littleblackbox.app.ui.components.LocalLinkOpener
 import com.littleblackbox.app.ui.components.LocalStatusBarScrimController
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.RiskNoticeDialog
-import com.littleblackbox.app.ui.components.rememberFloatingBarBlurStyle
 import com.littleblackbox.app.ui.components.StatusBarScrimController
 import com.littleblackbox.app.ui.components.UpdateAvailableDialog
+import com.littleblackbox.app.ui.components.bottomNavLabels
+import com.littleblackbox.app.ui.components.rememberBarBackdrop
+import com.littleblackbox.app.ui.components.rememberBottomNavIcons
 import com.littleblackbox.app.ui.pages.AllCategoriesPage
 import com.littleblackbox.app.ui.pages.ChangelogPage
 import com.littleblackbox.app.ui.pages.DraftsPage
@@ -113,26 +125,11 @@ import com.littleblackbox.app.ui.pages.UserProfilePage
 import com.littleblackbox.app.ui.pages.WebPage
 import com.littleblackbox.app.ui.pages.createHomePager
 import com.littleblackbox.app.ui.theme.AppTheme
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
-import dev.chrisbanes.haze.blur.hazeBlur
 import kotlinx.coroutines.CancellationException
-import top.yukonga.miuix.kmp.basic.Badge
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
-import top.yukonga.miuix.kmp.basic.FloatingToolbarDefaults
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.Photos
-import top.yukonga.miuix.kmp.icon.symbol.Profile
-import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 二级页面入栈动画时长：从右侧滑入 + 淡入。 */
@@ -148,6 +145,9 @@ private const val HOME_TAB_DOUBLE_TAP_MILLIS = 500L
 
 /** 主 Tab 切换的平移幅度：页面宽度的 1/4，避免整页横移太生硬。 */
 private const val TAB_SLIDE_FRACTION = 4
+
+/** 「一镜到底」转场时详情页容器在卡片状态下的圆角（与列表卡片圆角一致）。 */
+private val CARD_HERO_CORNER_RADIUS = 16.dp
 
 /**
  * 是否启用平行窗口（双栏）布局：
@@ -195,9 +195,10 @@ internal fun parallelLeftWidthRange(totalWidth: Dp): ClosedRange<Dp> {
  * - 回退栈内的页面全部保留在组合中（仅栈顶可见可交互），返回上一页不会重建刷新；
  * - 返回键优先关闭栈顶二级页面，其次回到首页 Tab；
  * - 启动时若本地存在登录 Cookie，则静默恢复账号资料；
- * - 顶栏 / 底部导航栏（普通或悬浮）/ 导航角标 / FPS 监视器由「设置 → 界面布局」控制；
- *   两种底部导航栏都使用半透明磨砂背景（Haze 背景模糊），内容从导航栏下方穿过；
- *   顶部状态栏为从屏幕顶端开始的「页面底色 → 透明」竖向渐变遮罩（与底部悬浮导航栏的上渐变镜像呼应）；
+ * - 顶栏 / 底部导航栏（经典 / 悬浮胶囊 / OS4 玻璃 / 液体玻璃四种样式）/ 底栏排序 / 导航角标 / FPS 监视器
+ *   由「设置 → 界面布局」控制；底栏使用内容层的实时模糊（miuix-blur，Android 13 以下自动降级为纯色），
+ *   内容从导航栏下方穿过；
+ *   顶部状态栏为从屏幕顶端开始的「页面底色 → 透明」竖向渐变遮罩；
  *   折叠屏 / 平板横屏的平行窗口中间有可拖动的分割线，可左右拖动调整两栏宽度，
  *   瀑布流信息流会随左栏宽度在 2~4 列之间自适应切换。
  */
@@ -209,22 +210,29 @@ fun AppRoot() {
     val backStack = rememberSaveable(saver = ScreenStackSaver) { mutableStateListOf<Screen>() }
     // 切换动画状态：单栏导航器与平行窗口左侧列表导航器挂在同一个回退栈上，共享同一份动画状态
     val navTransitions = remember(backStack) { NavTransitions() }
+    // 列表卡片「一镜到底」转场：点击卡片时登记这张卡片的位置，入栈帖子详情页时取走（用一次就清）
+    val cardTransition = remember { CardTransitionController() }
+    val originRectFor: (Screen) -> Rect? = remember(cardTransition) {
+        { screen -> if (screen is Screen.Post) cardTransition.takeOrigin(screen.linkId) else null }
+    }
     // 右侧详情区 / 单栏覆盖层使用的导航器：push 追加到栈顶
-    val navigator = remember(backStack, navTransitions) {
-        AppNavigator(backStack, transitions = navTransitions)
+    val navigator = remember(backStack, navTransitions, originRectFor) {
+        AppNavigator(backStack, transitions = navTransitions, originRectFor = originRectFor)
     }
     // 平行窗口下左侧列表使用的导航器：点击新内容时先清空右侧已有层级，直接展示新内容
-    val listNavigator = remember(backStack, navTransitions) {
-        AppNavigator(backStack, clearStackOnPush = true, transitions = navTransitions)
+    val listNavigator = remember(backStack, navTransitions, originRectFor) {
+        AppNavigator(backStack, clearStackOnPush = true, transitions = navTransitions, originRectFor = originRectFor)
     }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // 当前主页面：保存的是稳定的页面 ID（BottomNavOrder.HOME / HOT / SEARCH / PROFILE），
+    // 与底栏上的显示位置无关，所以调整底栏排序后当前页面不会跳变
+    var tab by rememberSaveable { mutableIntStateOf(BottomNavOrder.HOME) }
     // 首页 Tab 再次点击：单击回到顶部，500ms 内连点两次则回到顶部并刷新信息流。
     // 用一个自增的「指令序号」传给 HomePage，由它在 LaunchedEffect 里响应（0 表示尚无指令）。
     var homeReselectTick by remember { mutableIntStateOf(0) }
     var homeReselectRefresh by remember { mutableStateOf(false) }
     var lastHomeTapAt by remember { mutableLongStateOf(0L) }
-    fun onTabSelected(index: Int) {
-        if (index == 0 && tab == 0) {
+    fun onTabSelected(pageId: Int) {
+        if (pageId == BottomNavOrder.HOME && tab == BottomNavOrder.HOME) {
             val now = System.currentTimeMillis()
             val doubleTap = now - lastHomeTapAt <= HOME_TAB_DOUBLE_TAP_MILLIS
             lastHomeTapAt = if (doubleTap) 0L else now
@@ -233,7 +241,7 @@ fun AppRoot() {
         } else {
             lastHomeTapAt = 0L
         }
-        tab = index
+        tab = pageId
     }
     // 首页信息流分页状态提升到根节点：切换 Tab、返回或折叠 / 展开切换平行窗口时都不会重新加载
     val homePager = remember { createHomePager(repo) }
@@ -267,8 +275,8 @@ fun AppRoot() {
         }
     }
 
-    BackHandler(enabled = backStack.isNotEmpty() || tab != 0) {
-        if (backStack.isNotEmpty()) navigator.pop() else tab = 0
+    BackHandler(enabled = backStack.isNotEmpty() || tab != BottomNavOrder.HOME) {
+        if (backStack.isNotEmpty()) navigator.pop() else tab = BottomNavOrder.HOME
     }
 
     val parallel = rememberParallelWindowEnabled()
@@ -293,6 +301,7 @@ fun AppRoot() {
             LocalStatusBarScrimController provides scrimController,
             LocalImagePreviewHost provides imagePreviewHost,
             LocalLinkOpener provides linkOpener,
+            LocalCardTransitionController provides cardTransition,
         ) {
         // 根 Scaffold：不放置任何栏，只作为全局弹窗宿主（MiuixPopupHost）。
         // miuix 的 OverlayDialog 默认 renderInRootScaffold = true，会注册到最外层 Scaffold 的弹窗宿主；
@@ -345,7 +354,12 @@ fun AppRoot() {
                             ParallelPlaceholder()
                         }
                         if (backStack.isNotEmpty() || navigator.exiting != null) {
-                            DetailStack(backStack = backStack, navigator = navigator)
+                            // 平行窗口左右分栏时列表与详情不在同一栏，不启用卡片「一镜到底」，保持滑入滑出
+                            DetailStack(
+                                backStack = backStack,
+                                navigator = navigator,
+                                allowCardTransition = false,
+                            )
                         }
                     }
                 }
@@ -456,6 +470,8 @@ private fun DetailStack(
     backStack: List<Screen>,
     navigator: AppNavigator,
     modifier: Modifier = Modifier,
+    /** 是否启用列表卡片「一镜到底」转场：单栏模式启用；平行窗口左右分栏时坐标不在同一栏，回退为滑入滑出。 */
+    allowCardTransition: Boolean = true,
 ) {
     val exiting = navigator.exiting
     val pushCount = navigator.pushCount
@@ -486,22 +502,35 @@ private fun DetailStack(
     Box(modifier.fillMaxSize()) {
         entries.forEach { entry ->
             key(entry.index, entry.screen) {
-                DetailSlot(entry = entry, navigator = navigator)
+                DetailSlot(
+                    entry = entry,
+                    navigator = navigator,
+                    allowCardTransition = allowCardTransition,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DetailSlot(entry: DetailSlotEntry, navigator: AppNavigator) {
-    // 入栈进度：0f = 在右侧屏外，1f = 停在原位；不需要入场动画的页面直接为 1f
-    val enter = remember {
+private fun DetailSlot(
+    entry: DetailSlotEntry,
+    navigator: AppNavigator,
+    allowCardTransition: Boolean = true,
+) {
+    // 入栈进度：0f = 在右侧屏外（或卡片位置），1f = 停在原位；不需要入场动画的页面直接为 1f
+    val playEnter = remember {
         // 每次 push / replace 只播一次入场动画：折叠 / 展开切换平行窗口导致页面重建时不重复播放
-        val playEnter = entry.animateEnter && navigator.transitions.beginEnterAnimation()
-        Animatable(if (playEnter) 0f else 1f)
+        entry.animateEnter && navigator.transitions.beginEnterAnimation()
     }
-    // 退出进度：0f = 停在原位，1f = 完全滑出到右侧
+    val enter = remember { Animatable(if (playEnter) 0f else 1f) }
+    // 「一镜到底」来源矩形：从列表卡片点开时记下卡片位置（只取一次），返回时收缩回同一个位置
+    val heroOrigin = remember {
+        if (playEnter) navigator.transitions.takeEnterOrigin() else null
+    }?.takeIf { allowCardTransition && it.width > 1f && it.height > 1f }
+    // 退出进度：0f = 停在原位，1f = 完全滑出到右侧（或完全收缩回卡片）
     val exit = remember { Animatable(0f) }
+    val cornerRadiusPx = with(LocalDensity.current) { CARD_HERO_CORNER_RADIUS.toPx() }
     LaunchedEffect(Unit) {
         if (enter.value < 1f) {
             enter.animateTo(1f, tween(NAV_ENTER_DURATION_MILLIS, easing = FastOutSlowInEasing))
@@ -521,12 +550,38 @@ private fun DetailSlot(entry: DetailSlotEntry, navigator: AppNavigator) {
                 // 所以这里每帧都无条件写入，避免动画结束帧残留微小的偏移 / 透明度
                 val exitValue = exit.value
                 val enterValue = enter.value
-                translationX = if (exitValue > 0f) {
-                    size.width * exitValue
+                val origin = heroOrigin
+                if (origin != null && size.width > 1f && size.height > 1f) {
+                    // 一镜到底：详情页容器在「卡片矩形」与「全屏」之间变形（位置 + 尺寸 + 圆角）。
+                    // collapse：0 = 全屏，1 = 正好落在卡片位置；入场从 1 收到 0，退场从 0 放到 1
+                    val collapse = if (exitValue > 0f) exitValue else 1f - enterValue
+                    val targetScaleX = (origin.width / size.width).coerceIn(0.02f, 1f)
+                    val targetScaleY = (origin.height / size.height).coerceIn(0.02f, 1f)
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = lerp(1f, targetScaleX, collapse)
+                    scaleY = lerp(1f, targetScaleY, collapse)
+                    translationX = lerp(0f, origin.left, collapse)
+                    translationY = lerp(0f, origin.top, collapse)
+                    // 完全展开（collapse == 0）时不裁剪图层；变形过程中按进度圆角裁剪
+                    shape = if (collapse > 0f) RoundedCornerShape(cornerRadiusPx * collapse) else RectangleShape
+                    clip = collapse > 0f
+                    // 退场最后 20% 淡出，把画面交还给原位置的卡片
+                    alpha = if (exitValue > 0.8f) ((1f - exitValue) / 0.2f).coerceIn(0f, 1f) else 1f
                 } else {
-                    size.width * (1f - enterValue)
+                    // 普通二级页面（或平行窗口）：保持原有从右侧滑入 / 向右滑出
+                    transformOrigin = TransformOrigin.Center
+                    shape = RectangleShape
+                    clip = false
+                    scaleX = 1f
+                    scaleY = 1f
+                    translationX = if (exitValue > 0f) {
+                        size.width * exitValue
+                    } else {
+                        size.width * (1f - enterValue)
+                    }
+                    translationY = 0f
+                    alpha = if (exitValue > 0f) 1f else enterValue
                 }
-                alpha = if (exitValue > 0f) 1f else enterValue
             }
             .background(MiuixTheme.colorScheme.surface)
             // 非栈顶 / 正在退出的页面：不参与无障碍
@@ -544,25 +599,44 @@ private fun DetailSlot(entry: DetailSlotEntry, navigator: AppNavigator) {
                 }
             },
     ) {
-        when (screen) {
-            is Screen.Post -> PostDetailPage(screen.linkId, navigator)
-            is Screen.Topic -> TopicDetailPage(screen.topicId, screen.name, navigator)
-            is Screen.User -> UserProfilePage(screen.userId, screen.fallbackName, navigator)
-            is Screen.Game -> GameDetailPage(screen.appId, screen.name, screen.gameType, navigator)
-            Screen.AllCategories -> AllCategoriesPage(navigator)
-            Screen.Following -> FollowingPage(navigator)
-            Screen.Followers -> FollowersPage(navigator)
-            Screen.FavFolders -> FavFoldersPage(navigator)
-            is Screen.FavFolderLinks -> FavFolderLinksPage(screen.folderId, screen.name, navigator)
-            is Screen.Publish -> PublishPage(navigator, editLinkId = screen.editLinkId, asDraft = screen.asDraft)
-            Screen.Login -> LoginPage(navigator)
-            Screen.Settings -> SettingsPage(navigator)
-            Screen.Messages -> MessagesPage(navigator)
-            Screen.History -> HistoryPage(navigator)
-            Screen.Drafts -> DraftsPage(navigator)
-            Screen.Changelog -> ChangelogPage(navigator)
-            Screen.GameLibrary -> GameLibraryPage(navigator)
-            is Screen.Web -> WebPage(screen.url, screen.title, navigator)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(
+                    if (heroOrigin != null) {
+                        Modifier.graphicsLayer {
+                            // 一镜到底：正文内容先淡入 / 先淡出，容器底色保持不透明，表现「卡片展开成页面」
+                            alpha = if (exit.value > 0f) {
+                                (1f - exit.value / 0.6f).coerceIn(0f, 1f)
+                            } else {
+                                enter.value
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            when (screen) {
+                is Screen.Post -> PostDetailPage(screen.linkId, navigator)
+                is Screen.Topic -> TopicDetailPage(screen.topicId, screen.name, navigator)
+                is Screen.User -> UserProfilePage(screen.userId, screen.fallbackName, navigator)
+                is Screen.Game -> GameDetailPage(screen.appId, screen.name, screen.gameType, navigator)
+                Screen.AllCategories -> AllCategoriesPage(navigator)
+                Screen.Following -> FollowingPage(navigator)
+                Screen.Followers -> FollowersPage(navigator)
+                Screen.FavFolders -> FavFoldersPage(navigator)
+                is Screen.FavFolderLinks -> FavFolderLinksPage(screen.folderId, screen.name, navigator)
+                is Screen.Publish -> PublishPage(navigator, editLinkId = screen.editLinkId, asDraft = screen.asDraft)
+                Screen.Login -> LoginPage(navigator)
+                Screen.Settings -> SettingsPage(navigator)
+                Screen.Messages -> MessagesPage(navigator)
+                Screen.History -> HistoryPage(navigator)
+                Screen.Drafts -> DraftsPage(navigator)
+                Screen.Changelog -> ChangelogPage(navigator)
+                Screen.GameLibrary -> GameLibraryPage(navigator)
+                is Screen.Web -> WebPage(screen.url, screen.title, navigator)
+            }
         }
     }
 }
@@ -617,40 +691,34 @@ private fun MainTabs(
     homeReselectRefresh: Boolean = false,
 ) {
     val saveableStateHolder = rememberSaveableStateHolder()
-    val colors = MiuixTheme.colorScheme
     val density = LocalDensity.current
-    val icons = remember {
-        listOf(
-            MiuixIcons.Symbol.HomeScreen.toImageVector(),
-            HotRankIcon,
-            MiuixIcons.Symbol.Search.toImageVector(),
-            MiuixIcons.Symbol.Profile.toImageVector(),
-        )
+    val icons = rememberBottomNavIcons()
+    // 底栏页面顺序（设置里可拖动调整）；底栏项与当前选中位置都按这个顺序换算
+    val order = BottomNavOrder.normalize(ui.bottomNavOrder)
+    val navItems = remember(order, ui.showNavigationBarBadge) {
+        order.map { pageId ->
+            BottomNavItem(
+                pageId = pageId,
+                icon = icons.getValue(pageId),
+                label = bottomNavLabels.getValue(pageId),
+                showBadge = ui.showNavigationBarBadge && pageId == BottomNavOrder.HOME,
+            )
+        }
     }
-    val labels = remember { listOf("首页", "热榜", "搜索", "我的") }
-
-    // 导航角标（设置里可开关）：目前加在「首页」标签上
-    val homeBadge: (@Composable () -> Unit)? = if (ui.showNavigationBarBadge) {
-        { Badge() }
-    } else {
-        null
-    }
-
+    val selectedIndex = order.indexOf(selectedTab).coerceAtLeast(0)
     val showNavigationBar = ui.showNavigationBar
-    val floatingNavigation = showNavigationBar && ui.useFloatingNavigationBar
+    val bottomBarStyle = ui.bottomBarStyle.coerceIn(BOTTOM_BAR_CLASSIC, BOTTOM_BAR_LIQUID_GLASS)
 
-    // 导航栏磨砂背景：内容从导航栏下方穿过，导航栏用 Haze 对身后的内容做背景模糊 + 主题色半透明着色
-    val hazeState = rememberHazeState()
-    val hazeInput = remember(hazeState) { HazeInput.Sources(hazeState) }
-    val navBarBlurStyle = rememberFloatingBarBlurStyle(colors.surfaceContainer)
-    // 普通底部导航栏的实测高度：内容按这个高度在底部留白，避免最后一条内容被导航栏挡住
+    // 底栏背景材质：内容层录制进 miuix-blur 图层，底栏再对身后的内容做实时模糊 / 折射（Android 13 以下自动降级）
+    val backdrop = rememberBarBackdrop(enabled = showNavigationBar)
+    // 经典底栏的实测高度（含底部安全区）：内容按这个高度在底部留白，避免最后一条内容被导航栏挡住
     var classicBarHeight by remember { mutableStateOf(0.dp) }
-    // 普通模式：内容延伸到底部导航栏下方，底部按导航栏高度留白；
-    // 悬浮模式：导航栏胶囊浮在内容上方，给各页面列表底部留出一段额外空白（约等于胶囊高度 + 底部外边距）
+    // 内容延伸到底部导航栏下方：经典样式按实测高度留白；悬浮胶囊 / OS4 / 液体玻璃样式浮在内容上方，
+    // 给各页面列表底部留出约等于胶囊高度 + 底部外边距的额外空白
     val bottomContentInset = when {
-        floatingNavigation -> 84.dp
-        showNavigationBar -> classicBarHeight
-        else -> 0.dp
+        !showNavigationBar -> 0.dp
+        bottomBarStyle == BOTTOM_BAR_CLASSIC -> classicBarHeight
+        else -> 84.dp
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -659,7 +727,7 @@ private fun MainTabs(
         Box(
             Modifier
                 .fillMaxSize()
-                .hazeSource(hazeState)
+                .then(backdrop?.recordModifier() ?: Modifier)
                 .then(if (!showNavigationBar) Modifier.navigationBarsPadding() else Modifier),
         ) {
             CompositionLocalProvider(LocalBottomContentInset provides bottomContentInset) {
@@ -668,7 +736,9 @@ private fun MainTabs(
                     targetState = selectedTab,
                     modifier = Modifier.fillMaxSize(),
                     transitionSpec = {
-                        val direction = if (targetState > initialState) 1 else -1
+                        // 按底栏顺序里的位置判断滑动方向，调整排序后切换标签仍按视觉方向滑入滑出
+                        val direction =
+                            if (order.indexOf(targetState) > order.indexOf(initialState)) 1 else -1
                         (
                             slideInHorizontally(
                                 tween(TAB_TRANSITION_DURATION_MILLIS, easing = FastOutSlowInEasing),
@@ -682,18 +752,18 @@ private fun MainTabs(
                             )
                     },
                     label = "mainTab",
-                ) { tabIndex ->
-                    // 每个 Tab 的页内状态（滚动位置、搜索输入等）照旧由 SaveableStateHolder 保存
-                    saveableStateHolder.SaveableStateProvider(tabIndex) {
-                        when (tabIndex) {
-                            0 -> HomePage(
+                ) { pageId ->
+                    // 每个 Tab 的页内状态（滚动位置、搜索输入等）照旧由 SaveableStateHolder 保存，按稳定页面 ID 存取
+                    saveableStateHolder.SaveableStateProvider(pageId) {
+                        when (pageId) {
+                            BottomNavOrder.HOME -> HomePage(
                                 pager = homePager,
                                 navigator = navigator,
                                 reselectTick = homeReselectTick,
                                 reselectRefresh = homeReselectRefresh,
                             )
-                            1 -> HotPage(navigator)
-                            2 -> SearchPage(navigator)
+                            BottomNavOrder.HOT -> HotPage(navigator)
+                            BottomNavOrder.SEARCH -> SearchPage(navigator)
                             else -> ProfilePage(navigator)
                         }
                     }
@@ -701,78 +771,21 @@ private fun MainTabs(
             }
         }
 
-        // 普通底部导航栏：覆盖在内容之上，背景改为半透明磨砂（miuix 默认是不透明纯色，会完全挡住模糊）
-        if (showNavigationBar && !floatingNavigation) {
-            NavigationBar(
+        // 底部导航栏：覆盖在内容之上，样式由设置里的「底栏样式」决定（经典 / 悬浮胶囊 / OS4 玻璃 / 液体玻璃）；
+        // 后三种自带底部安全区与 16dp 底边距，经典样式自带底部安全区占位。
+        if (showNavigationBar) {
+            AppBottomBar(
+                style = bottomBarStyle,
+                items = navItems,
+                selectedIndex = selectedIndex,
+                onSelect = { index -> onSelectTab(order[index]) },
+                backdrop = backdrop,
+                navigationBarMode = ui.navigationBarMode,
+                floatingPosition = ui.floatingNavigationBarPosition,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .onSizeChanged { classicBarHeight = with(density) { it.height.toDp() } }
-                    .hazeBlur(input = hazeInput, style = navBarBlurStyle),
-                color = Color.Transparent,
-                mode = NavigationBarDisplayMode.entries[ui.navigationBarMode.coerceIn(0, 2)],
-            ) {
-                labels.forEachIndexed { index, label ->
-                    NavigationBarItem(
-                        selected = selectedTab == index,
-                        onClick = { onSelectTab(index) },
-                        icon = icons[index],
-                        label = label,
-                        badge = if (index == 0) homeBadge else null,
-                    )
-                }
-            }
-        }
-
-        // 悬浮导航栏模式：底部加一层从下向上的渐变遮罩，让滚动内容在胶囊附近柔和淡出（不拦截触摸）
-        if (floatingNavigation) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(132.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.45f to colors.surface.copy(alpha = 0.6f),
-                            1f to colors.surface,
-                        ),
-                    ),
+                    .onSizeChanged { classicBarHeight = with(density) { it.height.toDp() } },
             )
-        }
-
-        // 悬浮导航栏覆盖在内容之上（自带底部导航栏 inset 与左右外边距，仅胶囊本身有背景）。
-        // 注意：FloatingNavigationBar 内部把传入的 modifier 用在胶囊上，而根节点是自带的 fillMaxWidth 容器，
-        // 直接给组件传 Modifier.align 不会作用于根节点（会跑到顶部），所以这里用外层 Box 负责贴底。
-        if (floatingNavigation) {
-            val capsuleCorner = FloatingToolbarDefaults.CornerRadius
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth(),
-            ) {
-                FloatingNavigationBar(
-                    modifier = Modifier
-                        // 磨砂层是矩形绘制：先裁剪成与胶囊一致的圆角形状，再叠背景模糊
-                        .clip(RoundedCornerShape(capsuleCorner))
-                        .hazeBlur(input = hazeInput, style = navBarBlurStyle),
-                    cornerRadius = capsuleCorner,
-                    horizontalAlignment = when (ui.floatingNavigationBarPosition) {
-                        1 -> Alignment.Start
-                        2 -> Alignment.End
-                        else -> Alignment.CenterHorizontally
-                    },
-                ) {
-                    labels.forEachIndexed { index, label ->
-                        FloatingNavigationBarItem(
-                            selected = selectedTab == index,
-                            onClick = { onSelectTab(index) },
-                            icon = icons[index],
-                            label = label,
-                            badge = if (index == 0) homeBadge else null,
-                        )
-                    }
-                }
-            }
         }
     }
 }

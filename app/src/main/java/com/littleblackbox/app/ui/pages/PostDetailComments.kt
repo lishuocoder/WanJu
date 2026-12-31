@@ -37,8 +37,8 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Delete
-import top.yukonga.miuix.kmp.icon.symbol.LikeSelected
-import top.yukonga.miuix.kmp.icon.symbol.Reply
+import top.yukonga.miuix.kmp.icon.symbol.LikeFill
+import top.yukonga.miuix.kmp.icon.symbol.ReplyAll
 import top.yukonga.miuix.kmp.icon.symbol.Report
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -304,7 +304,7 @@ private fun CommentRow(
                         .padding(horizontal = 6.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MiuixIcon(MiuixIcons.Symbol.LikeSelected, "点赞", Modifier.size(15.dp), likeTint)
+                    MiuixIcon(MiuixIcons.Symbol.LikeFill, "点赞", Modifier.size(15.dp), likeTint)
                     val up = comment.up + (if (supported) 1 else 0) - (if (comment.supported) 1 else 0)
                     if (up > 0) {
                         Spacer(Modifier.width(3.dp))
@@ -322,7 +322,7 @@ private fun CommentRow(
                         .clickable(onClick = onReply)
                         .padding(horizontal = 6.dp, vertical = 3.dp),
                 ) {
-                    MiuixIcon(MiuixIcons.Symbol.Reply, "回复", Modifier.size(16.dp), colors.onSurfaceVariantActions)
+                    MiuixIcon(MiuixIcons.Symbol.ReplyAll, "回复", Modifier.size(16.dp), colors.onSurfaceVariantActions)
                 }
                 if (onReport != null) {
                     Spacer(Modifier.width(6.dp))
