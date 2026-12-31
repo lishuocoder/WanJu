@@ -32,11 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.littleblackbox.app.BuildConfig
-import com.littleblackbox.app.data.AppRelease
 import com.littleblackbox.app.data.Graph
-import com.littleblackbox.app.data.UpdateChecker
-import com.littleblackbox.app.data.compareVersions
 import com.littleblackbox.app.ui.AppNavigator
 import com.littleblackbox.app.ui.LoadState
 import com.littleblackbox.app.ui.Screen
@@ -49,15 +45,14 @@ import com.littleblackbox.app.ui.components.LocalBottomContentInset
 import com.littleblackbox.app.ui.components.MessageCenterIconButton
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.PrimaryButton
+import com.littleblackbox.app.ui.components.SettingsIconButton
 import com.littleblackbox.app.ui.components.StatItem
-import com.littleblackbox.app.ui.components.UpdateAvailableDialog
 import com.littleblackbox.app.ui.components.collapsibleHeader
 import com.littleblackbox.app.ui.components.formatCount
 import com.littleblackbox.app.ui.components.rememberHideHeaderConnection
 import com.littleblackbox.app.ui.components.rememberHideHeaderState
 import com.littleblackbox.app.ui.components.rememberToaster
 import com.littleblackbox.app.ui.rememberLoad
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -70,7 +65,11 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 「我的」Tab：未登录展示登录引导；已登录展示个人资料卡片、功能入口与退出登录。 */
+/**
+ * 「我的」Tab：未登录展示登录引导；已登录展示个人资料卡片、功能入口与退出登录。
+ * 顶栏右上角提供消息中心与设置入口（关闭顶栏时在功能卡里保留兜底入口）；
+ * 版本、检查更新、GitHub 仓库、更新日志与免责声明等信息统一收进「设置 → 关于玩聚」。
+ */
 @Composable
 fun ProfilePage(navigator: AppNavigator) {
     val session = Graph.session
@@ -85,38 +84,7 @@ fun ProfilePage(navigator: AppNavigator) {
     val hideConnection = rememberHideHeaderConnection(hideState, enabled = showTopBar)
     val bottomInset = LocalBottomContentInset.current
     var showLogoutDialog by remember { mutableStateOf(false) }
-    var checkingUpdate by remember { mutableStateOf(false) }
-    var updateRelease by remember { mutableStateOf<AppRelease?>(null) }
-    var showUpdateDialog by remember { mutableStateOf(false) }
 
-    // 外部链接直接在应用内网页页查看，不再跳系统浏览器
-    fun openLink(url: String, title: String = "") {
-        navigator.push(Screen.Web(url, title))
-    }
-
-    fun checkUpdate() {
-        if (checkingUpdate) return
-        checkingUpdate = true
-        scope.launch {
-            try {
-                val release = UpdateChecker.latestRelease()
-                when {
-                    release == null -> toast("暂未发布可用的正式版本")
-                    compareVersions(BuildConfig.VERSION_NAME, release.versionName) < 0 -> {
-                        updateRelease = release
-                        showUpdateDialog = true
-                    }
-                    else -> toast("当前已是最新版本 v${BuildConfig.VERSION_NAME}")
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                toast("检查更新失败，请检查网络后重试")
-            } finally {
-                checkingUpdate = false
-            }
-        }
-    }
     // 我的收藏数量：取自收藏夹接口统计（不是资料里的 be_favoured_num「被收藏数」）；
     // 收藏 / 取消收藏后 Graph.favVersion 递增，作为 key 触发重新统计
     val favVersion = Graph.favVersion
@@ -135,6 +103,7 @@ fun ProfilePage(navigator: AppNavigator) {
                         subtitle = if (profile == null) "登录后体验完整功能" else "",
                     ) {
                         MessageCenterIconButton { navigator.push(Screen.Messages) }
+                        SettingsIconButton { navigator.push(Screen.Settings) }
                     }
                 }
             }
@@ -148,8 +117,7 @@ fun ProfilePage(navigator: AppNavigator) {
         val topInset = if (showTopBar) inner.calculateTopPadding() else 0.dp
         val extraTop = if (showTopBar) 0.dp else statusTop
         if (profile == null) {
-            // 未登录：整页可滚动。登录面板不再用 weight 抢固定剩余高度——链接卡片（GitHub 仓库 / 检查更新 /
-            // 更新日志）在小屏上变高时，面板内容会被压到卡片下面、登录按钮被挡住且无法点击
+            // 未登录：整页可滚动，登录面板居中展示
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -162,12 +130,6 @@ fun ProfilePage(navigator: AppNavigator) {
                 NotLoggedInPanel(
                     modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 24.dp),
                     onLogin = { navigator.push(Screen.Login) },
-                )
-                ProfileLinksCard(
-                    checkingUpdate = checkingUpdate,
-                    onOpenRepository = { openLink(UpdateChecker.REPOSITORY_URL, "GitHub 仓库") },
-                    onCheckUpdate = { checkUpdate() },
-                    onOpenChangelog = { navigator.push(Screen.Changelog) },
                 )
             }
         } else {
@@ -293,12 +255,21 @@ fun ProfilePage(navigator: AppNavigator) {
                         modifier = Modifier.padding(horizontal = 16.dp),
                         color = MiuixTheme.colorScheme.dividerLine,
                     )
-                    // 消息中心入口已挪到首页 / 我的页顶栏右上角的信封图标；关闭顶栏时保留这里作为兜底入口
+                    // 消息中心与设置入口已挪到首页 / 我的页顶栏右上角；关闭顶栏时保留这里作为兜底入口
                     if (!showTopBar) {
                         ArrowPreference(
                             title = "消息中心",
                             summary = "评论回复、赞与收藏、关注、@我的与官方消息",
                             onClick = { navigator.push(Screen.Messages) },
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MiuixTheme.colorScheme.dividerLine,
+                        )
+                        ArrowPreference(
+                            title = "设置",
+                            summary = "界面布局、主题外观、账号与关于",
+                            onClick = { navigator.push(Screen.Settings) },
                         )
                         HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -319,23 +290,7 @@ fun ProfilePage(navigator: AppNavigator) {
                         summary = "我拥有的 Steam 游戏与热门游戏",
                         onClick = { navigator.push(Screen.GameLibrary) },
                     )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MiuixTheme.colorScheme.dividerLine,
-                    )
-                    ArrowPreference(
-                        title = "设置",
-                        summary = "界面布局、主题外观、账号与关于",
-                        onClick = { navigator.push(Screen.Settings) },
-                    )
                 }
-
-                ProfileLinksCard(
-                    checkingUpdate = checkingUpdate,
-                    onOpenRepository = { openLink(UpdateChecker.REPOSITORY_URL, "GitHub 仓库") },
-                    onCheckUpdate = { checkUpdate() },
-                    onOpenChangelog = { navigator.push(Screen.Changelog) },
-                )
 
                 Card(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(
@@ -386,59 +341,6 @@ fun ProfilePage(navigator: AppNavigator) {
                 )
             }
         }
-    }
-
-    val release = updateRelease
-    if (showUpdateDialog && release != null) {
-        UpdateAvailableDialog(
-            release = release,
-            currentVersion = BuildConfig.VERSION_NAME,
-            onDismiss = { showUpdateDialog = false },
-            onDownload = {
-                showUpdateDialog = false
-                openLink(UpdateChecker.RELEASES_URL, "版本发布")
-            },
-        )
-    }
-}
-
-/** 「我的」页通用卡片：GitHub 仓库、检查更新与更新日志入口（登录前后均可见）。 */
-@Composable
-private fun ProfileLinksCard(
-    checkingUpdate: Boolean,
-    onOpenRepository: () -> Unit,
-    onCheckUpdate: () -> Unit,
-    onOpenChangelog: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(modifier = modifier.fillMaxWidth()) {
-        ArrowPreference(
-            title = "GitHub 仓库",
-            summary = UpdateChecker.REPOSITORY_URL,
-            onClick = onOpenRepository,
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            color = MiuixTheme.colorScheme.dividerLine,
-        )
-        ArrowPreference(
-            title = "检查更新",
-            summary = if (checkingUpdate) {
-                "正在检查 GitHub Releases…"
-            } else {
-                "当前版本 v${BuildConfig.VERSION_NAME}，发现新版本可跳转 Releases 下载"
-            },
-            onClick = onCheckUpdate,
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            color = MiuixTheme.colorScheme.dividerLine,
-        )
-        ArrowPreference(
-            title = "更新日志",
-            summary = "查看当前版本 v${BuildConfig.VERSION_NAME} 与历史版本的更新内容",
-            onClick = onOpenChangelog,
-        )
     }
 }
 

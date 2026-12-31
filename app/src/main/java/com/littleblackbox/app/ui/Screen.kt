@@ -30,6 +30,8 @@ sealed interface Screen {
     data class Publish(val editLinkId: Long? = null, val asDraft: Boolean = false) : Screen
     data object Login : Screen
     data object Settings : Screen
+    /** 关于页（设置 → 关于玩聚）：应用信息、检查更新、GitHub 仓库、更新日志、免责声明与开源许可。 */
+    data object About : Screen
     /** 消息通知中心（回复 / 赞与收藏 / 关注 / @我的 / 官方消息）。 */
     data object Messages : Screen
     /** 云端浏览历史（按内容 / 游戏 / 数据库分类）。 */
@@ -172,6 +174,7 @@ internal fun Screen.encodeToString(): String = when (this) {
     is Screen.Publish -> "publish${FIELD_SEP}${editLinkId ?: ""}" + if (asDraft) "${FIELD_SEP}1" else ""
     Screen.Login -> "login"
     Screen.Settings -> "settings"
+    Screen.About -> "about"
     Screen.Messages -> "messages"
     Screen.History -> "history"
     Screen.Drafts -> "drafts"
@@ -205,6 +208,7 @@ internal fun decodeScreen(raw: String): Screen? {
         )
         "login" -> Screen.Login
         "settings" -> Screen.Settings
+        "about" -> Screen.About
         "messages" -> Screen.Messages
         "history" -> Screen.History
         "drafts" -> Screen.Drafts
