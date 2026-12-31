@@ -49,10 +49,12 @@ import com.littleblackbox.app.ui.PagedList
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.ActionTextButton
 import com.littleblackbox.app.ui.components.AppTabRow
+import com.littleblackbox.app.ui.components.CardBounds
 import com.littleblackbox.app.ui.components.EmptyView
 import com.littleblackbox.app.ui.components.ErrorView
 import com.littleblackbox.app.ui.components.FavPostCard
 import com.littleblackbox.app.ui.components.LoadingView
+import com.littleblackbox.app.ui.components.LocalCardTransitionController
 import com.littleblackbox.app.ui.components.LoginRequiredView
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.PagerFooter
@@ -62,6 +64,8 @@ import com.littleblackbox.app.ui.components.SingleLineInput
 import com.littleblackbox.app.ui.components.SubPageScaffold
 import com.littleblackbox.app.ui.components.maxLengthInput
 import com.littleblackbox.app.ui.components.needsLogin
+import com.littleblackbox.app.ui.components.openFromCard
+import com.littleblackbox.app.ui.components.recordCardBounds
 import com.littleblackbox.app.ui.components.rememberToaster
 import com.littleblackbox.app.ui.components.userMessage
 import com.littleblackbox.app.ui.rememberLoad
@@ -383,9 +387,12 @@ private fun FavFoldersManageView(
             items = folders,
             key = { index, folder -> "fav_folder_${folder.id}_${folder.name}_$index" },
         ) { _, folder ->
+            val transition = LocalCardTransitionController.current
+            val cardBounds = remember { CardBounds() }
+            val target = Screen.FavFolderLinks(folder.id, folder.name)
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { onOpenFolder(folder) },
+                modifier = Modifier.fillMaxWidth().recordCardBounds(cardBounds),
+                onClick = { transition.openFromCard(target, cardBounds) { onOpenFolder(folder) } },
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),

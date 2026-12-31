@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -46,11 +47,13 @@ import com.littleblackbox.app.ui.LoadHandle
 import com.littleblackbox.app.ui.LoadState
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.AppTabRow
+import com.littleblackbox.app.ui.components.CardBounds
 import com.littleblackbox.app.ui.components.EmojiText
 import com.littleblackbox.app.ui.components.EmptyView
 import com.littleblackbox.app.ui.components.ErrorView
 import com.littleblackbox.app.ui.components.LargeTitleTopAppBar
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalCardTransitionController
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.SkeletonFeedList
 import com.littleblackbox.app.ui.components.TopicChip
@@ -58,6 +61,8 @@ import com.littleblackbox.app.ui.components.TopicIconTile
 import com.littleblackbox.app.ui.components.XImage
 import com.littleblackbox.app.ui.components.collapsibleHeader
 import com.littleblackbox.app.ui.components.formatCount
+import com.littleblackbox.app.ui.components.openFromCard
+import com.littleblackbox.app.ui.components.recordCardBounds
 import com.littleblackbox.app.ui.components.rememberHideHeaderConnection
 import com.littleblackbox.app.ui.components.rememberHideHeaderState
 import com.littleblackbox.app.ui.rememberLoad
@@ -284,7 +289,11 @@ private fun HotTopicCard(rank: Int, item: HotTopic, onClick: () -> Unit) {
         if (hotText.isNotBlank()) add("热度 $hotText")
         if (item.desc.isNotBlank()) add(item.desc)
     }.joinToString(" · ")
-    Card(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+    // 卡片缩放转场：布局时记录卡片矩形，点击时把当前位置上报给转场控制器
+    val transition = LocalCardTransitionController.current
+    val cardBounds = remember { CardBounds() }
+    val openTopic = { transition.openFromCard(Screen.Topic(item.topic.topicId, item.topic.name), cardBounds, onClick) }
+    Card(modifier = Modifier.fillMaxWidth().recordCardBounds(cardBounds), onClick = openTopic) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -335,7 +344,11 @@ private fun HotPostCard(rank: Int, item: HotPost, onClick: () -> Unit) {
     val link = item.link
     val title = link.title.ifBlank { link.description }
     val cover = link.cover
-    Card(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+    // 卡片缩放转场：布局时记录卡片矩形，点击时把当前位置上报给转场控制器
+    val transition = LocalCardTransitionController.current
+    val cardBounds = remember { CardBounds() }
+    val openPost = { transition.openFromCard(Screen.Post(link.linkId), cardBounds, onClick) }
+    Card(modifier = Modifier.fillMaxWidth().recordCardBounds(cardBounds), onClick = openPost) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,

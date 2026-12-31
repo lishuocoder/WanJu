@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,12 +26,16 @@ import com.littleblackbox.app.data.Topic
 import com.littleblackbox.app.ui.AppNavigator
 import com.littleblackbox.app.ui.LoadState
 import com.littleblackbox.app.ui.Screen
+import com.littleblackbox.app.ui.components.CardBounds
 import com.littleblackbox.app.ui.components.EmptyView
 import com.littleblackbox.app.ui.components.ErrorView
 import com.littleblackbox.app.ui.components.LoadingView
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalCardTransitionController
 import com.littleblackbox.app.ui.components.SubPageScaffold
 import com.littleblackbox.app.ui.components.TopicIconTile
+import com.littleblackbox.app.ui.components.openFromCard
+import com.littleblackbox.app.ui.components.recordCardBounds
 import com.littleblackbox.app.ui.rememberLoad
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -86,6 +91,7 @@ fun AllCategoriesPage(navigator: AppNavigator) {
                                                         TopicGridItem(
                                                             topic = topic,
                                                             modifier = Modifier.weight(1f),
+                                                            target = Screen.Topic(topic.topicId, topic.name),
                                                             onClick = { navigator.push(Screen.Topic(topic.topicId, topic.name)) },
                                                         )
                                                     }
@@ -114,11 +120,19 @@ fun AllCategoriesPage(navigator: AppNavigator) {
 }
 
 @Composable
-private fun TopicGridItem(topic: Topic, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun TopicGridItem(
+    topic: Topic,
+    modifier: Modifier = Modifier,
+    target: Screen? = null,
+    onClick: () -> Unit,
+) {
+    val transition = LocalCardTransitionController.current
+    val cardBounds = remember { CardBounds() }
     Column(
         modifier = modifier
+            .recordCardBounds(cardBounds)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable { transition.openFromCard(target, cardBounds, onClick) }
             .padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

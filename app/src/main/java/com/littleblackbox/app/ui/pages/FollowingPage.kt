@@ -37,15 +37,19 @@ import com.littleblackbox.app.ui.AppNavigator
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.ActionTextButton
 import com.littleblackbox.app.ui.components.Avatar
+import com.littleblackbox.app.ui.components.CardBounds
 import com.littleblackbox.app.ui.components.EmptyView
 import com.littleblackbox.app.ui.components.ErrorView
 import com.littleblackbox.app.ui.components.FeedCard
 import com.littleblackbox.app.ui.components.LoadingView
 import com.littleblackbox.app.ui.components.LoginRequiredView
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalCardTransitionController
 import com.littleblackbox.app.ui.components.PullRefresh
 import com.littleblackbox.app.ui.components.PullablePlaceholder
 import com.littleblackbox.app.ui.components.SubPageScaffold
+import com.littleblackbox.app.ui.components.openFromCard
+import com.littleblackbox.app.ui.components.recordCardBounds
 import com.littleblackbox.app.ui.components.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -183,10 +187,14 @@ private fun FollowedUsersRow(users: List<FollowUser>, followNum: Int, onOpenUser
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             items(users, key = { it.user.userId }) { follow ->
+                val transition = LocalCardTransitionController.current
+                val cardBounds = remember { CardBounds() }
+                val target = Screen.User(follow.user.userId, follow.user.displayName)
                 Column(
                     modifier = Modifier
                         .width(58.dp)
-                        .clickable { onOpenUser(follow) }
+                        .recordCardBounds(cardBounds)
+                        .clickable { transition.openFromCard(target, cardBounds) { onOpenUser(follow) } }
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

@@ -31,17 +31,21 @@ import com.littleblackbox.app.ui.PageResult
 import com.littleblackbox.app.ui.PagedList
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.AppTabRow
+import com.littleblackbox.app.ui.components.CardBounds
 import com.littleblackbox.app.ui.components.EmojiText
 import com.littleblackbox.app.ui.components.EmptyView
 import com.littleblackbox.app.ui.components.ErrorView
 import com.littleblackbox.app.ui.components.LoadingView
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalCardTransitionController
 import com.littleblackbox.app.ui.components.LoginRequiredView
 import com.littleblackbox.app.ui.components.PagerFooter
 import com.littleblackbox.app.ui.components.PullRefresh
 import com.littleblackbox.app.ui.components.SubPageScaffold
 import com.littleblackbox.app.ui.components.XImage
 import com.littleblackbox.app.ui.components.formatTime
+import com.littleblackbox.app.ui.components.openFromCard
+import com.littleblackbox.app.ui.components.recordCardBounds
 import com.littleblackbox.app.ui.components.rememberToaster
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
@@ -216,20 +220,23 @@ private fun HistoryContent(userId: String, navigator: AppNavigator) {
                                         color = MiuixTheme.colorScheme.onBackgroundVariant,
                                         modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
                                     )
-                                    is HistoryRow.Entry -> HistoryRowCard(
-                                        item = row.item,
-                                        onClick = {
-                                            val target = historyTarget(row.item)
-                                            if (target != null) {
-                                                navigator.push(target)
-                                            } else {
-                                                toast(
-                                                    if (row.item.type == "wiki_article") "数据库内容暂不支持在应用内打开"
-                                                    else "这条记录暂不支持在应用内打开",
-                                                )
-                                            }
-                                        },
-                                    )
+                                    is HistoryRow.Entry -> {
+                                        val target = historyTarget(row.item)
+                                        HistoryRowCard(
+                                            item = row.item,
+                                            target = target,
+                                            onClick = {
+                                                if (target != null) {
+                                                    navigator.push(target)
+                                                } else {
+                                                    toast(
+                                                        if (row.item.type == "wiki_article") "数据库内容暂不支持在应用内打开"
+                                                        else "这条记录暂不支持在应用内打开",
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
                             }
                             item(key = "history_footer") { PagerFooter(pager) }
@@ -242,9 +249,14 @@ private fun HistoryContent(userId: String, navigator: AppNavigator) {
 }
 
 @Composable
-private fun HistoryRowCard(item: VisitHistoryItem, onClick: () -> Unit) {
+private fun HistoryRowCard(item: VisitHistoryItem, target: Screen?, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    Card(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+    val transition = LocalCardTransitionController.current
+    val cardBounds = remember { CardBounds() }
+    Card(
+        modifier = Modifier.fillMaxWidth().recordCardBounds(cardBounds),
+        onClick = { transition.openFromCard(target, cardBounds, onClick) },
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,

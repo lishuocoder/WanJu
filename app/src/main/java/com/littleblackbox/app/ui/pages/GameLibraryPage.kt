@@ -49,10 +49,12 @@ import com.littleblackbox.app.ui.PageResult
 import com.littleblackbox.app.ui.PagedList
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.AppTabRow
+import com.littleblackbox.app.ui.components.CardBounds
 import com.littleblackbox.app.ui.components.EmptyView
 import com.littleblackbox.app.ui.components.ErrorView
 import com.littleblackbox.app.ui.components.LoadingView
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalCardTransitionController
 import com.littleblackbox.app.ui.components.LoginRequiredView
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.PagerFooter
@@ -62,6 +64,8 @@ import com.littleblackbox.app.ui.components.SingleLineInput
 import com.littleblackbox.app.ui.components.SubPageScaffold
 import com.littleblackbox.app.ui.components.XImage
 import com.littleblackbox.app.ui.components.formatCount
+import com.littleblackbox.app.ui.components.openFromCard
+import com.littleblackbox.app.ui.components.recordCardBounds
 import com.littleblackbox.app.ui.components.rememberToaster
 import com.littleblackbox.app.ui.components.userMessage
 import kotlinx.coroutines.CancellationException
@@ -202,17 +206,15 @@ private fun GameLibraryList(tabKey: String, userId: String?, navigator: AppNavig
                     items = pager.items,
                     key = { "game_${it.steamAppId.takeIf { id -> id > 0L } ?: it.appId}" },
                 ) { item ->
+                    val target = Screen.Game(
+                        appId = item.steamAppId.takeIf { it > 0L } ?: item.appId,
+                        name = item.name,
+                        gameType = item.gameType,
+                    )
                     GameLibraryRow(
                         item = item,
-                        onClick = {
-                            navigator.push(
-                                Screen.Game(
-                                    appId = item.steamAppId.takeIf { it > 0L } ?: item.appId,
-                                    name = item.name,
-                                    gameType = item.gameType,
-                                ),
-                            )
-                        },
+                        target = target,
+                        onClick = { navigator.push(target) },
                     )
                 }
                 item(key = "game_library_footer") { PagerFooter(pager) }
@@ -391,17 +393,15 @@ private fun WishlistTab(ownerId: String, navigator: AppNavigator) {
                         )
                     }
                     items(matched, key = { "wish_${it.key}" }) { game ->
+                        val target = Screen.Game(
+                            appId = game.steamAppId.takeIf { it > 0L } ?: game.appId,
+                            name = game.name,
+                            gameType = game.gameType,
+                        )
                         GameLibraryRow(
                             item = game.toLibraryItem(),
-                            onClick = {
-                                navigator.push(
-                                    Screen.Game(
-                                        appId = game.steamAppId.takeIf { it > 0L } ?: game.appId,
-                                        name = game.name,
-                                        gameType = game.gameType,
-                                    ),
-                                )
-                            },
+                            target = target,
+                            onClick = { navigator.push(target) },
                         )
                     }
                 }
@@ -492,19 +492,17 @@ private fun WishlistTab(ownerId: String, navigator: AppNavigator) {
                         ) { item ->
                             val targetId = item.steamAppId.takeIf { it > 0L } ?: item.appId
                             val key = "${item.gameType}_$targetId"
+                            val gameTarget = Screen.Game(
+                                appId = targetId,
+                                name = item.name,
+                                gameType = item.gameType,
+                            )
                             WishlistSearchRow(
                                 item = item,
+                                target = gameTarget,
                                 added = savedKeys.contains(key),
                                 busy = addingKeys.contains(key),
-                                onClick = {
-                                    navigator.push(
-                                        Screen.Game(
-                                            appId = targetId,
-                                            name = item.name,
-                                            gameType = item.gameType,
-                                        ),
-                                    )
-                                },
+                                onClick = { navigator.push(gameTarget) },
                                 onAdd = { addToWishlist(item) },
                             )
                         }
@@ -519,13 +517,19 @@ private fun WishlistTab(ownerId: String, navigator: AppNavigator) {
 @Composable
 private fun WishlistSearchRow(
     item: GameLibraryItem,
+    target: Screen?,
     added: Boolean,
     busy: Boolean,
     onClick: () -> Unit,
     onAdd: () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    Card(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+    val transition = LocalCardTransitionController.current
+    val cardBounds = remember { CardBounds() }
+    Card(
+        modifier = Modifier.fillMaxWidth().recordCardBounds(cardBounds),
+        onClick = { transition.openFromCard(target, cardBounds, onClick) },
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -606,9 +610,14 @@ private fun WishlistSearchRow(
 }
 
 @Composable
-private fun GameLibraryRow(item: GameLibraryItem, onClick: () -> Unit) {
+private fun GameLibraryRow(item: GameLibraryItem, target: Screen?, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    Card(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+    val transition = LocalCardTransitionController.current
+    val cardBounds = remember { CardBounds() }
+    Card(
+        modifier = Modifier.fillMaxWidth().recordCardBounds(cardBounds),
+        onClick = { transition.openFromCard(target, cardBounds, onClick) },
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,

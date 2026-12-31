@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -74,7 +75,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import com.littleblackbox.app.BuildConfig
 import com.littleblackbox.app.data.AppRelease
 import com.littleblackbox.app.data.BOTTOM_BAR_CLASSIC
@@ -149,53 +149,63 @@ private const val HOME_TAB_DOUBLE_TAP_MILLIS = 500L
 /** 主 Tab 切换的平移幅度：页面宽度的 1/4，避免整页横移太生硬。 */
 private const val TAB_SLIDE_FRACTION = 4
 
-/** 「一镜到底」转场时详情页容器在卡片状态下的圆角（与列表卡片圆角一致）。 */
+/** 卡片缩放转场时详情页容器在卡片状态下的圆角（与列表卡片圆角一致）。 */
 private val CARD_HERO_CORNER_RADIUS = 16.dp
 
-/** 一镜到底入场时长（毫秒）：比普通滑入稍长，容器展开更从容。 */
+/** 卡片缩放入场时长（毫秒）：从卡片位置放大到全屏。 */
 private const val HERO_ENTER_DURATION_MILLIS = 360
 
-/** 一镜到底退场时长（毫秒）。 */
+/** 卡片缩放退场时长（毫秒）：从全屏缩回卡片位置。 */
 private const val HERO_EXIT_DURATION_MILLIS = 280
 
 /**
- * 一镜到底的入场 / 退场缓动：
- * 入场用强调减速曲线（起步快、到位慢），展开到位时自然收住；退场用柔和减速曲线，收缩回卡片时轻轻落定。
+ * 卡片缩放转场的入场 / 退场缓动：
+ * 都是「零初速」曲线——起步速度从 0 开始平滑加速，不会出现第一帧还没动、第二帧已经展开一大截的跳帧；
+ * 入场用强调减速曲线（快速展开、末尾柔和落定），退场用略带加速后段的曲线收缩回卡片。
  */
-private val HeroEnterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
-private val HeroExitEasing = CubicBezierEasing(0.3f, 0f, 0.2f, 1f)
+private val HeroEnterEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private val HeroExitEasing = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
 
-/** 一镜到底入场时正文淡入的进度区间（容器展开到 18% 开始显示内容，65% 完全显示）。 */
-private const val HERO_CONTENT_FADE_IN_START = 0.18f
-private const val HERO_CONTENT_FADE_IN_END = 0.65f
+/** 卡片缩放转场的内容淡入 / 淡出区间（按转场进度）：低于起点只显示卡片底色面板，超过终点内容完全显示。 */
+private const val HERO_CONTENT_FADE_START = 0.45f
+private const val HERO_CONTENT_FADE_END = 0.9f
 
-/** 一镜到底退场时正文在容器开始收缩的前 45% 内淡出，留下卡片底色的空容器继续收缩。 */
-private const val HERO_CONTENT_FADE_OUT_FRACTION = 0.45f
-
-/** 一镜到底容器与底层卡片的交叉淡入 / 淡出所占进度：入场开头淡入，退场结尾淡出。 */
-private const val HERO_CONTAINER_FADE_IN = 0.14f
-private const val HERO_CONTAINER_FADE_OUT = 0.16f
+/** 卡片缩放转场的底色面板淡入 / 淡出区间终点（按转场进度）：起点处面板完全透明，露出底层列表里原位的真实卡片。 */
+private const val HERO_SURFACE_FADE_END = 0.18f
 
 /**
- * 一镜到底转场中正文内容的透明度：
- * 入场时容器先以卡片底色展开、正文随后淡入；退场时正文先淡出，容器再收缩回卡片位置。
+ * 卡片缩放转场的容器缩放比例：进度 0（卡片状态）时缩到卡片尺寸，进度 1（全屏）时为 1。
+ * 宽 / 高分别按卡片矩形与全屏尺寸求出比例，使容器在起点正好覆盖卡片矩形。
  */
-internal fun heroContentAlpha(progress: Float, exiting: Boolean): Float =
-    if (exiting) {
-        val remaining = 1f - progress
-        (1f - remaining / HERO_CONTENT_FADE_OUT_FRACTION).coerceIn(0f, 1f)
-    } else {
-        ((progress - HERO_CONTENT_FADE_IN_START) / (HERO_CONTENT_FADE_IN_END - HERO_CONTENT_FADE_IN_START))
-            .coerceIn(0f, 1f)
-    }
+internal fun heroCardScale(progress: Float, originExtent: Float, fullExtent: Float): Float {
+    val collapse = 1f - progress.coerceIn(0f, 1f)
+    if (originExtent <= 0f || fullExtent <= 0f) return 1f
+    val target = (originExtent / fullExtent).coerceIn(0.02f, 1f)
+    return 1f + (target - 1f) * collapse
+}
 
-/** 一镜到底容器的整体透明度：入场开头淡入覆盖卡片、退场结尾淡出交还卡片，中间保持不透明。 */
-internal fun heroContainerAlpha(progress: Float, exiting: Boolean): Float =
-    if (exiting) {
-        (progress / HERO_CONTAINER_FADE_OUT).coerceIn(0f, 1f)
-    } else {
-        (progress / HERO_CONTAINER_FADE_IN).coerceIn(0f, 1f)
-    }
+/** 卡片缩放转场的容器平移量：进度 0 时平移到卡片左上角，进度 1 时回到原点。 */
+internal fun heroCardOffset(progress: Float, originOffset: Float): Float =
+    originOffset * (1f - progress.coerceIn(0f, 1f))
+
+/** 卡片缩放转场的容器圆角（图层本地 px）：进度 0 时是卡片圆角，完全展开后归零。 */
+internal fun heroCardCornerRadius(progress: Float, cornerRadiusPx: Float): Float =
+    cornerRadiusPx * (1f - progress.coerceIn(0f, 1f))
+
+/**
+ * 卡片缩放转场的详情页内容透明度：容器还在卡片尺寸附近时内容透明（只看到卡片色面板飞出），
+ * 放大到一定程度后内容淡入；返回时反过来，内容先淡出留下纯色面板缩回卡片，避免文字被压扁的割裂感。
+ */
+internal fun heroContentAlpha(progress: Float): Float =
+    ((progress - HERO_CONTENT_FADE_START) / (HERO_CONTENT_FADE_END - HERO_CONTENT_FADE_START))
+        .coerceIn(0f, 1f)
+
+/**
+ * 卡片缩放转场的容器底部面板透明度：进度 0（卡片状态）时面板透明，露出底层列表里原位的卡片本身，
+ * 随后很快淡入成不透明面板放大；返回时反过来，面板在缩回卡片位置前淡出，让真实卡片平滑接上，不会留下一块生硬的色块。
+ */
+internal fun heroSurfaceAlpha(progress: Float): Float =
+    (progress.coerceIn(0f, 1f) / HERO_SURFACE_FADE_END).coerceIn(0f, 1f)
 
 /**
  * 是否启用平行窗口（双栏）布局：
@@ -258,10 +268,10 @@ fun AppRoot() {
     val backStack = rememberSaveable(saver = ScreenStackSaver) { mutableStateListOf<Screen>() }
     // 切换动画状态：单栏导航器与平行窗口左侧列表导航器挂在同一个回退栈上，共享同一份动画状态
     val navTransitions = remember(backStack) { NavTransitions() }
-    // 列表卡片「一镜到底」转场：点击卡片时登记这张卡片的位置，入栈帖子详情页时取走（用一次就清）
+    // 列表卡片缩放转场：点击卡片时登记这张卡片的位置，入栈对应详情页时取走（用一次就清）
     val cardTransition = remember { CardTransitionController() }
     val originRectFor: (Screen) -> Rect? = remember(cardTransition) {
-        { screen -> if (screen is Screen.Post) cardTransition.takeOrigin(screen.linkId) else null }
+        { screen -> cardTransitionKey(screen)?.let(cardTransition::takeOrigin) }
     }
     // 右侧详情区 / 单栏覆盖层使用的导航器：push 追加到栈顶
     val navigator = remember(backStack, navTransitions, originRectFor) {
@@ -581,7 +591,7 @@ private fun DetailSlot(
     val exiting = entry.exitId != null
     val cornerRadiusPx = with(LocalDensity.current) { CARD_HERO_CORNER_RADIUS.toPx() }
     val pageSurface = MiuixTheme.colorScheme.surface
-    val cardContainer = MiuixTheme.colorScheme.surfaceContainer
+    val cardSurface = MiuixTheme.colorScheme.surfaceContainer
     LaunchedEffect(Unit) {
         if (progress.value < 1f) {
             progress.animateTo(
@@ -616,21 +626,21 @@ private fun DetailSlot(
                 val p = progress.value
                 val origin = heroOrigin
                 if (origin != null && size.width > 1f && size.height > 1f) {
-                    // 一镜到底：详情页容器在「卡片矩形」与「全屏」之间变形（位置 + 尺寸 + 圆角）。
-                    // collapse：0 = 全屏，1 = 正好落在卡片位置
-                    val collapse = 1f - p
-                    val targetScaleX = (origin.width / size.width).coerceIn(0.02f, 1f)
-                    val targetScaleY = (origin.height / size.height).coerceIn(0.02f, 1f)
+                    // 卡片缩放转场：整个页面容器从卡片矩形放大到全屏（位置 + 尺寸 + 圆角随进度变化），
+                    // 返回时从全屏缩回卡片位置；面板在起点 / 终点附近淡入淡出，与底层原位的真实卡片平滑衔接
+                    val sx = heroCardScale(p, origin.width, size.width)
+                    val sy = heroCardScale(p, origin.height, size.height)
                     transformOrigin = TransformOrigin(0f, 0f)
-                    scaleX = lerp(1f, targetScaleX, collapse)
-                    scaleY = lerp(1f, targetScaleY, collapse)
-                    translationX = lerp(0f, origin.left, collapse)
-                    translationY = lerp(0f, origin.top, collapse)
-                    // 完全展开（collapse == 0）时不裁剪图层；变形过程中按进度圆角裁剪
-                    shape = if (collapse > 0f) RoundedCornerShape(cornerRadiusPx * collapse) else RectangleShape
-                    clip = collapse > 0f
-                    // 入场开头淡入覆盖卡片、退场结尾淡出交还卡片，中间保持不透明
-                    alpha = heroContainerAlpha(p, exiting)
+                    scaleX = sx
+                    scaleY = sy
+                    translationX = heroCardOffset(p, origin.left)
+                    translationY = heroCardOffset(p, origin.top)
+                    // 圆角按视觉尺寸计算：图层会被缩放，本地圆角需要除以缩放比例才能在卡片状态看起来与卡片圆角一致
+                    val radius = heroCardCornerRadius(p, cornerRadiusPx) /
+                        minOf(sx, sy).coerceAtLeast(0.01f)
+                    shape = if (radius > 0f) RoundedCornerShape(radius) else RectangleShape
+                    clip = radius > 0f
+                    alpha = heroSurfaceAlpha(p)
                 } else {
                     // 普通二级页面（或平行窗口）：保持原有从右侧滑入 / 向右滑出
                     transformOrigin = TransformOrigin.Center
@@ -643,12 +653,12 @@ private fun DetailSlot(
                     alpha = if (exiting) 1f else p
                 }
             }
+            // 容器底色（位于缩放图层内部，随容器一起缩放 / 裁剪）：
+            // 卡片转场时从卡片底色过渡到页面底色，普通页面直接铺页面底色
             .then(
                 if (heroOrigin != null) {
-                    // 一镜到底：正文未显示时容器保持列表卡片的底色，随正文淡入过渡到页面底色，避免点击瞬间底色跳变
                     Modifier.drawBehind {
-                        val content = heroContentAlpha(progress.value, exiting)
-                        drawRect(color = androidx.compose.ui.graphics.lerp(cardContainer, pageSurface, content))
+                        drawRect(lerp(cardSurface, pageSurface, heroContentAlpha(progress.value)))
                     }
                 } else {
                     Modifier.background(pageSurface)
@@ -669,19 +679,12 @@ private fun DetailSlot(
                 }
             },
     ) {
+        // 卡片转场时内容随进度淡入淡出：放大时先看到卡片色面板「飞出去」再浮现正文，
+        // 返回时正文先淡出、面板缩回卡片位置并淡出，露出底层原位的卡片，避免整页文字被压扁 / 缩小的割裂感
         Box(
-            Modifier
-                .fillMaxSize()
-                .then(
-                    if (heroOrigin != null) {
-                        Modifier.graphicsLayer {
-                            // 一镜到底：正文内容比容器晚一步淡入、早一步淡出，表现「卡片展开成页面 / 页面收回成卡片」
-                            alpha = heroContentAlpha(progress.value, exiting)
-                        }
-                    } else {
-                        Modifier
-                    },
-                ),
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = if (heroOrigin != null) heroContentAlpha(progress.value) else 1f
+            },
         ) {
             when (screen) {
                 is Screen.Post -> PostDetailPage(screen.linkId, navigator)

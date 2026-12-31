@@ -68,18 +68,22 @@ import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.ActionTextButton
 import com.littleblackbox.app.ui.components.AppTabRow
 import com.littleblackbox.app.ui.components.Avatar
+import com.littleblackbox.app.ui.components.CardBounds
 import com.littleblackbox.app.ui.components.EmojiText
 import com.littleblackbox.app.ui.components.EmptyView
 import com.littleblackbox.app.ui.components.ErrorView
 import com.littleblackbox.app.ui.components.FeedCard
 import com.littleblackbox.app.ui.components.LevelBadge
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalCardTransitionController
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.PagerFooter
 import com.littleblackbox.app.ui.components.SingleLineInput
 import com.littleblackbox.app.ui.components.SkeletonBox
 import com.littleblackbox.app.ui.components.SkeletonFeedList
 import com.littleblackbox.app.ui.components.XImage
+import com.littleblackbox.app.ui.components.openFromCard
+import com.littleblackbox.app.ui.components.recordCardBounds
 import com.littleblackbox.app.ui.components.rememberToaster
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Card
@@ -555,6 +559,7 @@ private fun SearchResultList(
                     )
                     is SearchItem.UserResult -> UserResultCard(
                         item = item,
+                        target = Screen.User(item.user.userId, item.user.displayName),
                         onClick = { onOpenUser(item.user) },
                     )
                     is SearchItem.TextResult -> TextResultCard(
@@ -569,9 +574,14 @@ private fun SearchResultList(
 }
 
 @Composable
-private fun UserResultCard(item: SearchItem.UserResult, onClick: () -> Unit) {
+private fun UserResultCard(item: SearchItem.UserResult, target: Screen?, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    Card(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+    val transition = LocalCardTransitionController.current
+    val cardBounds = remember { CardBounds() }
+    Card(
+        modifier = Modifier.fillMaxWidth().recordCardBounds(cardBounds),
+        onClick = { transition.openFromCard(target, cardBounds, onClick) },
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

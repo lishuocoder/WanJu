@@ -155,6 +155,20 @@ class AppNavigator internal constructor(
     }
 }
 
+/**
+ * 卡片缩放转场的来源标识：点击卡片登记位置、入栈页面取用位置时用同一个键。
+ * 只有带独立详情页、且能从列表卡片打开的页面类型才有标识；其余页面返回 null（走普通滑入动画）。
+ * 键带上页面类型前缀（游戏再带上类型），不同内容类型的相同 id 不会互相串用。
+ */
+internal fun cardTransitionKey(screen: Screen): String? = when (screen) {
+    is Screen.Post -> "post:${screen.linkId}"
+    is Screen.Topic -> "topic:${screen.topicId}"
+    is Screen.User -> "user:${screen.userId}"
+    is Screen.Game -> "game:${screen.gameType}:${screen.appId}"
+    is Screen.FavFolderLinks -> "favfolder:${screen.folderId}"
+    else -> null
+}
+
 private const val FIELD_SEP = '\u001F'
 
 /**

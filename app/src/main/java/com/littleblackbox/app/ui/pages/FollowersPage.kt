@@ -32,13 +32,17 @@ import com.littleblackbox.app.ui.AppNavigator
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.ActionTextButton
 import com.littleblackbox.app.ui.components.Avatar
+import com.littleblackbox.app.ui.components.CardBounds
 import com.littleblackbox.app.ui.components.EmptyView
 import com.littleblackbox.app.ui.components.LevelBadge
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalCardTransitionController
 import com.littleblackbox.app.ui.components.LoginRequiredView
 import com.littleblackbox.app.ui.components.PullRefresh
 import com.littleblackbox.app.ui.components.PullablePlaceholder
 import com.littleblackbox.app.ui.components.SubPageScaffold
+import com.littleblackbox.app.ui.components.openFromCard
+import com.littleblackbox.app.ui.components.recordCardBounds
 import com.littleblackbox.app.ui.components.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -142,9 +146,11 @@ private fun FollowersContent(userId: String, navigator: AppNavigator) {
                     )
                 }
                 items(users, key = { it.user.userId.ifBlank { it.user.username } }) { follow ->
+                    val target = Screen.User(follow.user.userId, follow.user.displayName)
                     FollowerCard(
                         follow = follow,
-                        onClick = { navigator.push(Screen.User(follow.user.userId, follow.user.displayName)) },
+                        target = target,
+                        onClick = { navigator.push(target) },
                     )
                 }
             }
@@ -161,9 +167,14 @@ private fun LoadingIndicator() {
 
 /** 粉丝卡片：头像 + 昵称 / 等级 + 关注时间，点击进入主页。 */
 @Composable
-private fun FollowerCard(follow: FollowUser, onClick: () -> Unit) {
+private fun FollowerCard(follow: FollowUser, target: Screen?, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    Card(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+    val transition = LocalCardTransitionController.current
+    val cardBounds = remember { CardBounds() }
+    Card(
+        modifier = Modifier.fillMaxWidth().recordCardBounds(cardBounds),
+        onClick = { transition.openFromCard(target, cardBounds, onClick) },
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

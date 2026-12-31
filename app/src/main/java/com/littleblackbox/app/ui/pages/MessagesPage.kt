@@ -42,18 +42,22 @@ import com.littleblackbox.app.ui.PagedList
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.AppTabRow
 import com.littleblackbox.app.ui.components.Avatar
+import com.littleblackbox.app.ui.components.CardBounds
 import com.littleblackbox.app.ui.components.EmojiText
 import com.littleblackbox.app.ui.components.EmptyView
 import com.littleblackbox.app.ui.components.ErrorView
 import com.littleblackbox.app.ui.components.LevelBadge
 import com.littleblackbox.app.ui.components.LoadingView
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalCardTransitionController
 import com.littleblackbox.app.ui.components.LoginRequiredView
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.PagerFooter
 import com.littleblackbox.app.ui.components.SubPageScaffold
 import com.littleblackbox.app.ui.components.XImage
 import com.littleblackbox.app.ui.components.formatTime
+import com.littleblackbox.app.ui.components.openFromCard
+import com.littleblackbox.app.ui.components.recordCardBounds
 import com.littleblackbox.app.ui.components.rememberToaster
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
@@ -154,15 +158,16 @@ fun MessagesPage(navigator: AppNavigator) {
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             items(pager.items, key = { messageKey(it) }) { item ->
+                                val messageTarget: Screen? = when {
+                                    item.linkId != 0L -> Screen.Post(item.linkId)
+                                    item.user.userId.isNotBlank() ->
+                                        Screen.User(item.user.userId, item.user.displayName)
+                                    else -> null
+                                }
                                 MessageCard(
                                     item = item,
-                                    onClick = {
-                                        if (item.linkId != 0L) {
-                                            navigator.push(Screen.Post(item.linkId))
-                                        } else if (item.user.userId.isNotBlank()) {
-                                            navigator.push(Screen.User(item.user.userId, item.user.displayName))
-                                        }
-                                    },
+                                    target = messageTarget,
+                                    onClick = { if (messageTarget != null) navigator.push(messageTarget) },
                                 )
                             }
                             item(key = "message_footer") { PagerFooter(pager) }
@@ -209,14 +214,19 @@ private fun OfficialMessagesContent(navigator: AppNavigator, bottomInset: Dp) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(pager.items, key = { officialMessageKey(it) }) { item ->
+                val parsed = parseOfficialTarget(item.protocol)
+                val postTarget = parsed?.linkId?.let { Screen.Post(it) }
+                val userTarget = parsed?.userId?.let { Screen.User(it) }
+                val webTarget = parsed?.url?.let { Screen.Web(it, item.title) }
+                val cardTarget = postTarget ?: userTarget ?: webTarget
                 OfficialMessageCard(
                     item = item,
+                    target = cardTarget,
                     onClick = {
-                        val target = parseOfficialTarget(item.protocol)
                         when {
-                            target?.linkId != null -> navigator.push(Screen.Post(target.linkId))
-                            target?.userId != null -> navigator.push(Screen.User(target.userId))
-                            target?.url != null -> navigator.push(Screen.Web(target.url, item.title))
+                            postTarget != null -> navigator.push(postTarget)
+                            userTarget != null -> navigator.push(userTarget)
+                            webTarget != null -> navigator.push(webTarget)
                             else -> toast("暂不支持在应用内打开这条消息")
                         }
                     },
@@ -228,9 +238,14 @@ private fun OfficialMessagesContent(navigator: AppNavigator, bottomInset: Dp) {
 }
 
 @Composable
-private fun OfficialMessageCard(item: OfficialMessage, onClick: () -> Unit) {
+private fun OfficialMessageCard(item: OfficialMessage, target: Screen?, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    Card(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+    val transition = LocalCardTransitionController.current
+    val cardBounds = remember { CardBounds() }
+    Card(
+        modifier = Modifier.fillMaxWidth().recordCardBounds(cardBounds),
+        onClick = { transition.openFromCard(target, cardBounds, onClick) },
+    ) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (item.senderAvatar.isNotBlank()) {
@@ -329,8 +344,10 @@ private fun OfficialMessageCard(item: OfficialMessage, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MessageCard(item: MessageItem, onClick: () -> Unit) {
+private fun MessageCard(item: MessageItem, target: Screen?, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
+    val transition = LocalCardTransitionController.current
+    val cardBounds = remember { CardBounds() }
     val bodyText = item.text.ifBlank {
         when (item.messageType) {
             4 -> "关注了你"
@@ -338,7 +355,10 @@ private fun MessageCard(item: MessageItem, onClick: () -> Unit) {
             else -> ""
         }
     }
-    Card(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+    Card(
+        modifier = Modifier.fillMaxWidth().recordCardBounds(cardBounds),
+        onClick = { transition.openFromCard(target, cardBounds, onClick) },
+    ) {
         Row(Modifier.fillMaxWidth().padding(14.dp)) {
             Avatar(
                 url = item.user.avatar,

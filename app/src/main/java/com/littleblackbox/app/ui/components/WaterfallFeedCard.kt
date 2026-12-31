@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.littleblackbox.app.data.LinkItem
 import com.littleblackbox.app.data.Topic
+import com.littleblackbox.app.ui.Screen
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -56,12 +57,15 @@ fun WaterfallFeedCard(
     val coverRatio = waterfallCoverAspectRatio(link.linkId)
     // 封面本身是图片的帖子：点击封面直接全屏预览（从第一张开始），不再先进帖子
     val openPreviewOnCoverClick = onImageClick != null && waterfallCoverOpensPreview(link)
-    // 一镜到底转场：布局时记录卡片矩形，点击打开帖子前把当前位置上报给转场控制器
+    // 卡片缩放转场：布局时记录卡片矩形，点击卡片 / 卡片里的头像与话题时把当前位置上报给转场控制器
     val transition = LocalCardTransitionController.current
     val cardBounds = remember { CardBounds() }
-    val openPost = {
-        transition?.recordOrigin(link.linkId, cardBounds.rect)
-        onClick()
+    val openPost = { transition.openFromCard(Screen.Post(link.linkId), cardBounds, onClick) }
+    val openUser: (() -> Unit)? = onUserClick?.let { click ->
+        { transition.openFromCard(Screen.User(link.user.userId, link.user.displayName), cardBounds, click) }
+    }
+    val openTopic: ((Topic) -> Unit)? = onTopicClick?.let { click ->
+        { topic -> transition.openFromCard(Screen.Topic(topic.topicId, topic.name), cardBounds) { click(topic) } }
     }
     Card(modifier = modifier.fillMaxWidth().recordCardBounds(cardBounds), onClick = openPost) {
         Column(Modifier.fillMaxWidth()) {
@@ -135,7 +139,7 @@ fun WaterfallFeedCard(
                     Spacer(Modifier.height(6.dp))
                     TopicChip(
                         name = topic.name,
-                        modifier = if (onTopicClick != null) Modifier.clickable { onTopicClick(topic) } else Modifier,
+                        modifier = if (openTopic != null) Modifier.clickable { openTopic(topic) } else Modifier,
                     )
                 }
                 Spacer(Modifier.height(8.dp))
@@ -144,7 +148,7 @@ fun WaterfallFeedCard(
                         url = link.user.avatar,
                         size = 20.dp,
                         name = link.user.displayName,
-                        modifier = if (onUserClick != null) Modifier.clickable(onClick = onUserClick) else Modifier,
+                        modifier = if (openUser != null) Modifier.clickable(onClick = openUser) else Modifier,
                         contentDescription = "${link.user.displayName} 的头像",
                     )
                     Spacer(Modifier.width(6.dp))

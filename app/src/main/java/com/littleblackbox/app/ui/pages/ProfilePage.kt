@@ -38,10 +38,12 @@ import com.littleblackbox.app.ui.LoadState
 import com.littleblackbox.app.ui.Screen
 import com.littleblackbox.app.ui.components.ActionTextButton
 import com.littleblackbox.app.ui.components.Avatar
+import com.littleblackbox.app.ui.components.CardBounds
 import com.littleblackbox.app.ui.components.EmojiText
 import com.littleblackbox.app.ui.components.LargeTitleTopAppBar
 import com.littleblackbox.app.ui.components.LevelBadge
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalCardTransitionController
 import com.littleblackbox.app.ui.components.MessageCenterIconButton
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.PrimaryButton
@@ -49,6 +51,8 @@ import com.littleblackbox.app.ui.components.SettingsIconButton
 import com.littleblackbox.app.ui.components.StatItem
 import com.littleblackbox.app.ui.components.collapsibleHeader
 import com.littleblackbox.app.ui.components.formatCount
+import com.littleblackbox.app.ui.components.openFromCard
+import com.littleblackbox.app.ui.components.recordCardBounds
 import com.littleblackbox.app.ui.components.rememberHideHeaderConnection
 import com.littleblackbox.app.ui.components.rememberHideHeaderState
 import com.littleblackbox.app.ui.components.rememberToaster
@@ -134,6 +138,9 @@ fun ProfilePage(navigator: AppNavigator) {
             }
         } else {
             val userHandle = rememberLoad(profile.userId) { repo.userProfile(profile.userId) }
+            val transition = LocalCardTransitionController.current
+            val profileCardBounds = remember { CardBounds() }
+            val userTarget = Screen.User(profile.userId, profile.username)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -145,8 +152,8 @@ fun ProfilePage(navigator: AppNavigator) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { navigator.push(Screen.User(profile.userId, profile.username)) },
+                    modifier = Modifier.fillMaxWidth().recordCardBounds(profileCardBounds),
+                    onClick = { transition.openFromCard(userTarget, profileCardBounds) { navigator.push(userTarget) } },
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

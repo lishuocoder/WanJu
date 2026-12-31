@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.littleblackbox.app.data.LinkItem
 import com.littleblackbox.app.data.Topic
+import com.littleblackbox.app.ui.Screen
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
@@ -64,15 +66,25 @@ fun FavPostCard(
     onMoreClick: (() -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
-    Card(modifier = modifier.fillMaxWidth(), onClick = onClick) {
+    // 卡片缩放转场：布局时记录卡片矩形，点击卡片 / 头像 / 话题时把当前位置上报给转场控制器
+    val transition = LocalCardTransitionController.current
+    val cardBounds = remember { CardBounds() }
+    val openPost = { transition.openFromCard(Screen.Post(link.linkId), cardBounds, onClick) }
+    val openUser: (() -> Unit)? = onUserClick?.let { click ->
+        { transition.openFromCard(Screen.User(link.user.userId, link.user.displayName), cardBounds, click) }
+    }
+    val openTopic: ((Topic) -> Unit)? = onTopicClick?.let { click ->
+        { topic -> transition.openFromCard(Screen.Topic(topic.topicId, topic.name), cardBounds) { click(topic) } }
+    }
+    Card(modifier = modifier.fillMaxWidth().recordCardBounds(cardBounds), onClick = openPost) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(
                         url = link.user.avatar,
                         size = 40.dp,
-                        modifier = if (onUserClick != null) {
-                            Modifier.clip(CircleShape).clickable(onClick = onUserClick)
+                        modifier = if (openUser != null) {
+                            Modifier.clip(CircleShape).clickable(onClick = openUser)
                         } else {
                             Modifier
                         },
@@ -166,7 +178,7 @@ fun FavPostCard(
                             .clip(RoundedCornerShape(50))
                             .background(colors.surfaceContainerHighest)
                             .then(
-                                if (onTopicClick != null) Modifier.clickable { onTopicClick(topic) } else Modifier,
+                                if (openTopic != null) Modifier.clickable { openTopic(topic) } else Modifier,
                             )
                             .padding(horizontal = 9.dp, vertical = 3.dp),
                         style = MiuixTheme.textStyles.footnote2,

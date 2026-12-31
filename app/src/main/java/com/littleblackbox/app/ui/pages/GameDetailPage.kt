@@ -49,11 +49,13 @@ import com.littleblackbox.app.data.WishlistGame
 import com.littleblackbox.app.ui.AppNavigator
 import com.littleblackbox.app.ui.LoadState
 import com.littleblackbox.app.ui.Screen
+import com.littleblackbox.app.ui.components.CardBounds
 import com.littleblackbox.app.ui.components.EmojiText
 import com.littleblackbox.app.ui.components.ErrorView
 import com.littleblackbox.app.ui.components.ImageViewer
 import com.littleblackbox.app.ui.components.LoadingView
 import com.littleblackbox.app.ui.components.LocalBottomContentInset
+import com.littleblackbox.app.ui.components.LocalCardTransitionController
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.PrimaryButton
 import com.littleblackbox.app.ui.components.SubPageScaffold
@@ -62,6 +64,8 @@ import com.littleblackbox.app.ui.components.VideoPlayerOverlay
 import com.littleblackbox.app.ui.components.XImage
 import com.littleblackbox.app.ui.components.formatCount
 import com.littleblackbox.app.ui.components.needsLogin
+import com.littleblackbox.app.ui.components.openFromCard
+import com.littleblackbox.app.ui.components.recordCardBounds
 import com.littleblackbox.app.ui.components.rememberToaster
 import com.littleblackbox.app.ui.components.userMessage
 import com.littleblackbox.app.ui.rememberLoad
@@ -752,11 +756,17 @@ private fun GameDetailContent(
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(detail.moreLike, key = { "more_${it.appId}_${it.gameType}" }) { game ->
+                            val transition = LocalCardTransitionController.current
+                            val cardBounds = remember { CardBounds() }
+                            val gameTarget = Screen.Game(game.appId, game.name, game.gameType)
                             Column(
                                 modifier = Modifier
                                     .width(104.dp)
+                                    .recordCardBounds(cardBounds)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onOpenGame(game) },
+                                    .clickable {
+                                        transition.openFromCard(gameTarget, cardBounds) { onOpenGame(game) }
+                                    },
                             ) {
                                 XImage(
                                     url = game.image,
@@ -781,7 +791,17 @@ private fun GameDetailContent(
 
         if (detail.topicId > 0L) {
             item(key = "game_topic") {
-                Card(modifier = Modifier.fillMaxWidth(), onClick = { onOpenTopic(detail.topicId, detail.topicName) }) {
+                val transition = LocalCardTransitionController.current
+                val cardBounds = remember { CardBounds() }
+                val topicTarget = Screen.Topic(detail.topicId, detail.topicName)
+                Card(
+                    modifier = Modifier.fillMaxWidth().recordCardBounds(cardBounds),
+                    onClick = {
+                        transition.openFromCard(topicTarget, cardBounds) {
+                            onOpenTopic(detail.topicId, detail.topicName)
+                        }
+                    },
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
