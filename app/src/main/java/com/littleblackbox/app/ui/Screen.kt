@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.geometry.Rect
 
 /** 应用内二级页面（叠加在四个主 Tab 之上）。 */
 sealed interface Screen {
@@ -64,6 +65,14 @@ class NavTransitions {
     var pushCount: Long by mutableLongStateOf(0L)
         internal set
 
+    /**
+     * 本次入栈页面的「一镜到底」来源矩形（根坐标 px）：用户点击列表卡片时登记，入栈时写入；
+     * 不是从卡片打开的页面（或平行窗口下不启用该动效时）为 null。
+     * 只在页面第一次组合时读取一次，不需要参与快照状态观察。
+     */
+    var enterOrigin: Rect? = null
+        private set
+
     private var nextExitId: Long = 0L
 
     /** 已经播过入场动画的入栈事件计数：保证每次 push / replace 只播一次（页面因布局切换重建时不重播）。 */
@@ -81,6 +90,17 @@ class NavTransitions {
         animatedPushCount = pushCount
         return true
     }
+
+    internal fun setEnterOrigin(rect: Rect?) {
+        enterOrigin = rect
+    }
+
+    /** 取走本次入栈的来源矩形（只消费一次），并清空，避免影响后续入栈。 */
+    internal fun takeEnterOrigin(): Rect? {
+        val rect = enterOrigin
+        enterOrigin = null
+        return rect
+    }
 }
 
 /**
@@ -94,6 +114,8 @@ class AppNavigator internal constructor(
     private val stack: SnapshotStateList<Screen>,
     private val clearStackOnPush: Boolean = false,
     internal val transitions: NavTransitions = NavTransitions(),
+    /** 入栈页面的「一镜到底」来源矩形提供器：点击列表卡片时登记，入栈时取走；未登记时返回 null。 */
+    private val originRectFor: (Screen) -> Rect? = { null },
 ) {
     /** 正在播放退出动画的页面（最近一次 pop 出栈的页面）。 */
     val exiting: ExitingScreen?
@@ -105,6 +127,7 @@ class AppNavigator internal constructor(
 
     fun push(screen: Screen) {
         transitions.exiting = null
+        transitions.setEnterOrigin(originRectFor(screen))
         if (clearStackOnPush) stack.clear()
         stack.add(screen)
         transitions.pushCount++
@@ -119,6 +142,7 @@ class AppNavigator internal constructor(
 
     fun replace(screen: Screen) {
         transitions.exiting = null
+        transitions.setEnterOrigin(originRectFor(screen))
         if (stack.isEmpty()) stack.add(screen) else stack[stack.lastIndex] = screen
         transitions.pushCount++
     }

@@ -153,13 +153,13 @@ import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Image
-import top.yukonga.miuix.kmp.icon.symbol.LikeSelected
+import top.yukonga.miuix.kmp.icon.symbol.LikeFill
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Play
-import top.yukonga.miuix.kmp.icon.symbol.Reply
+import top.yukonga.miuix.kmp.icon.symbol.ReplyAll
 import top.yukonga.miuix.kmp.icon.symbol.Report
 import top.yukonga.miuix.kmp.icon.symbol.Share
-import top.yukonga.miuix.kmp.icon.symbol.Starred
+import top.yukonga.miuix.kmp.icon.symbol.StarFill
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -1294,7 +1294,7 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                                 .verticalScroll(rememberScrollState()),
                         ) {
                             FolderOptionRow(
-                                symbol = MiuixIcons.Symbol.Starred,
+                                symbol = MiuixIcons.Symbol.StarFill,
                                 name = "默认收藏夹",
                                 summary = "不指定收藏夹",
                                 selected = selectedFolderId.isBlank(),

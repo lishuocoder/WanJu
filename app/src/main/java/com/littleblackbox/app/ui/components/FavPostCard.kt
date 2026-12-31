@@ -31,7 +31,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.LikeSelected
+import top.yukonga.miuix.kmp.icon.symbol.LikeFill
 import top.yukonga.miuix.kmp.icon.symbol.Messages
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Play
@@ -194,7 +194,7 @@ fun FavPostCard(
                     color = colors.onSurfaceVariantActions,
                 )
                 Spacer(Modifier.width(14.dp))
-                MiuixIcon(MiuixIcons.Symbol.LikeSelected, null, Modifier.size(16.dp), colors.onSurfaceVariantActions)
+                MiuixIcon(MiuixIcons.Symbol.LikeFill, null, Modifier.size(16.dp), colors.onSurfaceVariantActions)
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = formatCount(link.awardNum),

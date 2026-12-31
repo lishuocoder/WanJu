@@ -40,8 +40,8 @@ android {
         applicationId = "com.littleblackbox.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = 11
-        versionName = "1.1.9"
+        versionCode = 12
+        versionName = "1.2.0"
     }
 
     signingConfigs {
@@ -88,6 +88,9 @@ android {
 
 dependencies {
     implementation(libs.miuix.ui)
+    implementation(libs.miuix.blur)
+    implementation(libs.miuix.glass)
+    implementation(libs.miuix.material)
     implementation(libs.miuix.icons.symbol)
     implementation(libs.miuix.preference)
 

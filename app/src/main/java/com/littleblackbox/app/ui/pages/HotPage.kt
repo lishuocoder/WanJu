@@ -61,7 +61,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.LikeSelected
+import top.yukonga.miuix.kmp.icon.symbol.LikeFill
 import top.yukonga.miuix.kmp.icon.symbol.Messages
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
@@ -373,7 +373,7 @@ private fun HotPostCard(rank: Int, item: HotPost, onClick: () -> Unit) {
                     )
                     Spacer(Modifier.width(10.dp))
                     MiuixIcon(
-                        MiuixIcons.Symbol.LikeSelected,
+                        MiuixIcons.Symbol.LikeFill,
                         "点赞",
                         Modifier.size(15.dp),
                         colors.onSurfaceVariantActions,

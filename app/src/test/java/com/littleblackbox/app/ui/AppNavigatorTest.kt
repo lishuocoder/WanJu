@@ -2,6 +2,7 @@ package com.littleblackbox.app.ui
 
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -194,5 +195,86 @@ class AppNavigatorTest {
 
         navigator.push(Screen.Post(2L))
         assertTrue(navigator.transitions.beginEnterAnimation())
+    }
+
+    // ---- 「一镜到底」来源矩形（NavTransitions.enterOrigin）----
+
+    @Test
+    fun pushWithOriginProvider_recordsOriginConsumedOnce() {
+        val cardRect = Rect(0f, 240f, 1080f, 860f)
+        var origin: Rect? = cardRect
+        val navigator = AppNavigator(
+            newStack(),
+            originRectFor = { screen -> if (screen is Screen.Post) origin.also { origin = null } else null },
+        )
+
+        navigator.push(Screen.Post(9L))
+        // 页面首次组合时取走来源矩形；只消费一次，后续读取为 null
+        assertEquals(cardRect, navigator.transitions.takeEnterOrigin())
+        assertNull(navigator.transitions.takeEnterOrigin())
+    }
+
+    @Test
+    fun pushWithoutRecordedOrigin_leavesEnterOriginNull() {
+        val navigator = AppNavigator(newStack(), originRectFor = { null })
+
+        navigator.push(Screen.Post(1L))
+
+        assertNull(navigator.transitions.takeEnterOrigin())
+    }
+
+    @Test
+    fun nonCardScreenWithOriginProvider_doesNotConsumeCardOrigin() {
+        val cardRect = Rect(10f, 300f, 900f, 800f)
+        val navigator = AppNavigator(
+            newStack(),
+            originRectFor = { screen -> if (screen is Screen.Post) cardRect else null },
+        )
+
+        navigator.push(Screen.Settings)
+        assertNull("非帖子页面的入栈不携带卡片来源矩形", navigator.transitions.takeEnterOrigin())
+
+        navigator.push(Screen.Post(3L))
+        assertEquals(cardRect, navigator.transitions.takeEnterOrigin())
+    }
+
+    @Test
+    fun replaceWithOrigin_recordsOriginForNewTop() {
+        val cardRect = Rect(5f, 120f, 1000f, 700f)
+        val navigator = AppNavigator(newStack(), originRectFor = { cardRect })
+
+        navigator.push(Screen.Topic(1L, "话题"))
+        navigator.replace(Screen.Post(8L))
+
+        assertEquals(cardRect, navigator.transitions.takeEnterOrigin())
+        assertNull(navigator.transitions.takeEnterOrigin())
+    }
+
+    @Test
+    fun pushWithoutOrigin_clearsStaleEnterOriginFromPreviousPush() {
+        val cardRect = Rect(0f, 0f, 500f, 400f)
+        var rect: Rect? = cardRect
+        val navigator = AppNavigator(newStack(), originRectFor = { s ->
+            val value = rect
+            rect = null
+            if (s is Screen.Post) value else null
+        })
+
+        navigator.push(Screen.Post(1L))
+        // 第一次入栈的来源矩形尚未被页面取走（例如页面还没组合），又发生了不支持卡片的入栈
+        navigator.push(Screen.Topic(2L, "话题"))
+
+        assertNull("新的入栈必须覆盖旧的来源矩形，避免误用上一次的卡片位置", navigator.transitions.takeEnterOrigin())
+    }
+
+    @Test
+    fun pop_keepsEnterOriginUntouched() {
+        val cardRect = Rect(0f, 100f, 800f, 600f)
+        val navigator = AppNavigator(newStack(), originRectFor = { cardRect })
+        navigator.push(Screen.Post(1L))
+
+        navigator.pop()
+
+        assertEquals("pop 不清掉入栈来源矩形，只消费一次", cardRect, navigator.transitions.takeEnterOrigin())
     }
 }

@@ -93,7 +93,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
-import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
+import top.yukonga.miuix.kmp.icon.symbol.ExpandMore
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.SearchBoxClear
@@ -748,7 +748,7 @@ private fun DiscoverSection(
                                 )
                                 Spacer(Modifier.width(2.dp))
                                 MiuixIcon(
-                                    if (historyExpanded) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ExpandMore1,
+                                    if (historyExpanded) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ExpandMore,
                                     null,
                                     Modifier.size(16.dp),
                                     colors.primary,

@@ -57,13 +57,13 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Edit
-import top.yukonga.miuix.kmp.icon.symbol.LikeSelected
+import top.yukonga.miuix.kmp.icon.symbol.LikeFill
 import top.yukonga.miuix.kmp.icon.symbol.Messages
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Smile
-import top.yukonga.miuix.kmp.icon.symbol.Starred
+import top.yukonga.miuix.kmp.icon.symbol.StarFill
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -132,14 +132,14 @@ internal fun PostFloatingBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ActionCountButton(
-                symbol = MiuixIcons.Symbol.LikeSelected,
+                symbol = MiuixIcons.Symbol.LikeFill,
                 contentDescription = "点赞",
                 active = liked,
                 count = likeCount,
                 onClick = onLike,
             )
             ActionCountButton(
-                symbol = MiuixIcons.Symbol.Starred,
+                symbol = MiuixIcons.Symbol.StarFill,
                 contentDescription = "收藏",
                 active = favoured,
                 count = favourCount,
@@ -247,7 +247,7 @@ internal fun PostComposerSheet(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     MiuixIcon(
-                                        MiuixIcons.Symbol.Close1,
+                                        MiuixIcons.Symbol.Close,
                                         "移除图片 ${index + 1}",
                                         Modifier.size(11.dp),
                                         Color.White,

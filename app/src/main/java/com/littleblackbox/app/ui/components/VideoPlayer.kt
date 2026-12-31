@@ -60,7 +60,7 @@ import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.FullScreen
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
@@ -508,7 +508,7 @@ private fun VideoPlayerContent(url: String, onDismiss: () -> Unit) {
         // 右上角关闭按钮（加载 / 失败时也始终显示，便于随时退出）
         if (chromeVisible) {
             VideoOverlayIconButton(
-                symbol = MiuixIcons.Symbol.Close1,
+                symbol = MiuixIcons.Symbol.Close,
                 description = "关闭视频",
                 onClick = onDismiss,
                 modifier = Modifier

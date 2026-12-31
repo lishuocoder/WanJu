@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,7 +30,7 @@ import com.littleblackbox.app.data.Topic
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.LikeSelected
+import top.yukonga.miuix.kmp.icon.symbol.LikeFill
 import top.yukonga.miuix.kmp.icon.symbol.Messages
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -55,7 +56,14 @@ fun WaterfallFeedCard(
     val coverRatio = waterfallCoverAspectRatio(link.linkId)
     // 封面本身是图片的帖子：点击封面直接全屏预览（从第一张开始），不再先进帖子
     val openPreviewOnCoverClick = onImageClick != null && waterfallCoverOpensPreview(link)
-    Card(modifier = modifier.fillMaxWidth(), onClick = onClick) {
+    // 一镜到底转场：布局时记录卡片矩形，点击打开帖子前把当前位置上报给转场控制器
+    val transition = LocalCardTransitionController.current
+    val cardBounds = remember { CardBounds() }
+    val openPost = {
+        transition?.recordOrigin(link.linkId, cardBounds.rect)
+        onClick()
+    }
+    Card(modifier = modifier.fillMaxWidth().recordCardBounds(cardBounds), onClick = openPost) {
         Column(Modifier.fillMaxWidth()) {
             if (hasCover) {
                 Box(
@@ -171,7 +179,7 @@ fun WaterfallFeedCard(
                         color = colors.onSurfaceVariantActions,
                     )
                     Spacer(Modifier.width(8.dp))
-                    MiuixIcon(MiuixIcons.Symbol.LikeSelected, null, Modifier.size(13.dp), colors.onSurfaceVariantActions)
+                    MiuixIcon(MiuixIcons.Symbol.LikeFill, null, Modifier.size(13.dp), colors.onSurfaceVariantActions)
                     Spacer(Modifier.width(3.dp))
                     Text(
                         text = formatCount(link.awardNum),
