@@ -75,6 +75,28 @@ private fun parseHtmlImageTag(tag: String): HtmlImage? {
 
 private val GENERIC_IMAGE_CAPTIONS = setOf("图片", "image", "img", "null", "undefined")
 
+/** 解析 `<img>` 的游戏卡片标记：`data-type="game_card"` 或 class 含 `mention-game` / `game-card`，ID 取 data-gameid / data-appid。 */
+private fun parseHtmlGameCardTag(tag: String): PostBlock.GameCard? {
+    val attrs = LinkedHashMap<String, String>()
+    IMG_ATTR_REGEX.findAll(tag).forEach { m ->
+        val key = m.groupValues[1].lowercase()
+        if (!attrs.containsKey(key)) {
+            attrs[key] = m.groups[2]?.value ?: m.groups[3]?.value ?: ""
+        }
+    }
+    val dataType = attrs["data-type"]?.trim()?.lowercase().orEmpty()
+    val classes = attrs["class"]?.split(Regex("\\s+"))?.map { it.lowercase() }.orEmpty()
+    val isCard = dataType == "game_card" || dataType == "game-card" ||
+        classes.any { it == "mention-game" || it == "game-card" || it == "com-game-card" }
+    if (!isCard) return null
+    val appId = listOf("data-gameid", "data-game-id", "data-appid", "data-game-appid")
+        .firstNotNullOfOrNull { key -> attrs[key]?.trim()?.toLongOrNull()?.takeIf { it > 0L } }
+        ?: return null
+    val gameType = attrs["data-game-type"]?.trim()?.ifBlank { null } ?: "pc"
+    val name = decodeHtmlEntities(attrs["data-name"] ?: attrs["title"].orEmpty()).trim()
+    return PostBlock.GameCard(appId = appId, gameType = gameType, name = name, image = "")
+}
+
 private fun extractInlineImages(html: String): List<String> {
     // 正文里的图片可能只写在 data-original / data-src（懒加载），逐标签优先取这些属性
     return IMG_TAG_REGEX.findAll(html).mapNotNull { tag -> parseHtmlImageTag(tag.value)?.url }.toList()
@@ -539,6 +561,22 @@ internal fun parseEditorHashtags(result: JsonObject): List<EditorHashtag> {
 
 private val IMAGE_BLOCK_TYPES = setOf("img", "image", "live", "live_photo")
 private val TEXT_BLOCK_TYPES = setOf("", "text", "html", "rich_text")
+private val GAME_CARD_BLOCK_TYPES = setOf("game_card", "gamecard")
+
+/** 解析 JSON 正文块里的游戏卡片：`{type: "game_card", appid: 123, ...}`，兼容字符串 ID 与 steam_appid 别名。 */
+private fun parseGameCardBlock(block: JsonObject): PostBlock.GameCard? {
+    val appId = block.long("appid").takeIf { it > 0L }
+        ?: block.long("app_id").takeIf { it > 0L }
+        ?: block.long("steam_appid").takeIf { it > 0L }
+        ?: block.long("game_appid").takeIf { it > 0L }
+        ?: return null
+    return PostBlock.GameCard(
+        appId = appId,
+        gameType = block.str("game_type").trim().ifBlank { "pc" },
+        name = stripHtml(block.str("name")).trim(),
+        image = cleanUrl(block.str("image")),
+    )
+}
 private val HTML_TOKEN_REGEX = Regex("(?s)<!--.*?-->|<![^>]*>|<[^>]+>|[^<]+")
 private val HTML_TAG_NAME_REGEX = Regex("^<\\s*/?\\s*([a-zA-Z][a-zA-Z0-9]*)")
 private val HTML_ENTITY_REGEX = Regex("&(#\\d+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);")
@@ -698,12 +736,19 @@ private fun parseHtmlBlocks(rawHtml: String): HtmlBodyResult {
                 "br" -> buffer.append('\n')
                 "hr" -> flush()
                 "img" -> {
-                    // 图片按在 HTML 中的顺序插进正文块，保留图片下方的文字说明
-                    val image = parseHtmlImageTag(token)
-                    if (image != null) {
+                    // 正文里插入的游戏卡片在 HTML 中也是 <img>，先识别卡片标记，再按普通图片处理
+                    val gameCard = parseHtmlGameCardTag(token)
+                    if (gameCard != null) {
                         flush()
-                        blocks.add(PostBlock.Image(image.url, image.caption, image.width, image.height))
-                        images.add(image.url)
+                        blocks.add(gameCard)
+                    } else {
+                        // 图片按在 HTML 中的顺序插进正文块，保留图片下方的文字说明
+                        val image = parseHtmlImageTag(token)
+                        if (image != null) {
+                            flush()
+                            blocks.add(PostBlock.Image(image.url, image.caption, image.width, image.height))
+                            images.add(image.url)
+                        }
                     }
                 }
                 "b", "strong" -> {
@@ -741,7 +786,8 @@ private fun parseHtmlBlocks(rawHtml: String): HtmlBodyResult {
 /**
  * 解析帖子正文：
  * - 若 text 是 JSON 块数组，逐块解析：文本块（type 为 text / html / rich_text，或缺少 type）把内容按 HTML 解析成
- *   段落 / 标题 / 引用块，图片块（img / image / live / live_photo）收集图片；
+ *   段落 / 标题 / 引用块，图片块（img / image / live / live_photo）收集图片，游戏卡片块（game_card / gamecard）
+ *   解析成 [PostBlock.GameCard]（HTML 里带 `data-type="game_card"` / `mention-game` 标记的 `<img>` 同样按卡片解析）；
  *   兼容 HTML 被 `\u003c` 等 Unicode 转义二次编码的情况；
  * - 否则把 text 本身当作 HTML 或纯文本解析。
  */
@@ -758,6 +804,7 @@ internal fun parsePostBody(raw: String): PostBody? {
                 val rawText = block.str("text").ifBlank { block.str("content") }
                 val url = cleanUrl(block.str("url").ifBlank { block.str("thumb") }.ifBlank { block.str("src") })
                 when {
+                    type in GAME_CARD_BLOCK_TYPES -> parseGameCardBlock(block)?.let { blocks.add(it) }
                     type in IMAGE_BLOCK_TYPES -> if (url.isNotBlank()) images.add(url)
                     type in TEXT_BLOCK_TYPES -> {
                         val html = decodeJsonUnicodeEscapes(rawText)
@@ -786,9 +833,9 @@ internal fun parsePostBody(raw: String): PostBody? {
     return PostBody(parsed.blocks.textParagraphs(), images, parsed.blocks)
 }
 
-/** 正文纯文字段落（不含图片块与其说明），用于分享摘要与编辑回填。 */
+/** 正文纯文字段落（不含图片块、游戏卡片与其说明），用于分享摘要与编辑回填。 */
 private fun List<PostBlock>.textParagraphs(): List<String> =
-    filterNot { it is PostBlock.Image }.map { it.text }
+    filterNot { it is PostBlock.Image || it is PostBlock.GameCard }.map { it.text }
 
 /** 关注列表：数据直接在响应顶层（follow_list / follow_cnt），没有 result 包装。 */
 internal fun parseFollowing(root: JsonObject): FollowingResult {

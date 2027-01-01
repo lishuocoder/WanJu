@@ -561,6 +561,55 @@ class XhhParsersTest {
     }
 
     @Test
+    fun parsePostBody_parsesGameCardJsonBlock() {
+        val raw = """[{"type":"game_card","appid":730,"game_type":"pc","name":"反恐精英 2"},{"type":"text","text":"<p>正文</p>"}]"""
+        val body = parsePostBody(raw)
+        assertEquals(
+            listOf(
+                PostBlock.GameCard(730L, "pc", "反恐精英 2", ""),
+                PostBlock.Paragraph("正文"),
+            ),
+            body?.blocks,
+        )
+        // 游戏卡片名称不混入正文纯文字段落
+        assertEquals(listOf("正文"), body?.paragraphs)
+        assertTrue(body?.images.isNullOrEmpty())
+    }
+
+    @Test
+    fun parsePostBody_parsesHtmlGameCardImage() {
+        val raw = """[{"type":"html","text":"<p>推荐</p><img data-type=\"game_card\" data-gameid=\"1091500\" data-name=\"赛博朋克 2077\" src=\"//cdn.max-c.com/game.png\"><p>结尾</p>"}]"""
+        val body = parsePostBody(raw)
+        assertEquals(
+            listOf(
+                PostBlock.Paragraph("推荐"),
+                PostBlock.GameCard(appId = 1091500L, gameType = "pc", name = "赛博朋克 2077", image = ""),
+                PostBlock.Paragraph("结尾"),
+            ),
+            body?.blocks,
+        )
+        // 游戏卡片不当作普通图片收进图集
+        assertTrue(body?.images.isNullOrEmpty())
+        assertEquals(listOf("推荐", "结尾"), body?.paragraphs)
+    }
+
+    @Test
+    fun parsePostBody_distinguishesMentionGameFromNormalImage() {
+        val mention = parsePostBody("""<p>看</p><img class="mention-game" data-appid="12345" alt="某游戏" src="//cdn.max-c.com/c.png">""")
+        assertEquals(
+            listOf(PostBlock.Paragraph("看"), PostBlock.GameCard(12345L, "pc", "", "")),
+            mention?.blocks,
+        )
+
+        val normal = parsePostBody("""<p>看</p><img class="normal" src="//cdn.max-c.com/a.png">""")
+        assertEquals(
+            listOf<PostBlock>(PostBlock.Paragraph("看"), PostBlock.Image("https://cdn.max-c.com/a.png")),
+            normal?.blocks,
+        )
+        assertEquals(listOf("https://cdn.max-c.com/a.png"), normal?.images)
+    }
+
+    @Test
     fun parsePostBody_parsesHtmlBlockFromArticle() {
         // 实测文章（link_tag=11）的 text：单个 type=html 的块，HTML 里带 Unicode 转义（\u003c 等）
         val raw = "[{\"text\":\"\\u003cblockquote\\u003e\\u003cp\\u003e首先看下一年有多少送礼的日子\\u003c/p\\u003e\\u003c/blockquote\\u003e" +

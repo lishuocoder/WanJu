@@ -14,17 +14,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,7 +97,7 @@ private fun officialMessageKey(m: OfficialMessage): String =
 
 /**
  * 消息通知中心：
- * - 评论回复 / 赞与收藏 / 关注 / @我的 / 官方 五个 Tab，各自独立分页；
+ * - 评论回复 / 赞与收藏 / 关注 / @我的 / 官方 五个 Tab，各自独立分页，支持左右滑动切换 Tab；
  * - 前四个 Tab 需要登录，点击消息优先跳转到关联帖子，没有关联帖子时跳转到触发消息的用户主页；
  * - 官方消息 Tab 匿名可读，点击按 protocol 解析出的目标跳转帖子 / 用户 / 网页。
  */
@@ -102,90 +107,14 @@ fun MessagesPage(navigator: AppNavigator) {
     val loggedIn = Graph.session.isLoggedIn
     val scope = rememberCoroutineScope()
     val bottomInset = LocalBottomContentInset.current
-    var tabIndex by remember { mutableIntStateOf(0) }
+    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     val safeTabIndex = tabIndex.coerceIn(0, MESSAGE_TABS.lastIndex)
-    val tab = MESSAGE_TABS[safeTabIndex]
-
-    val pager = remember(safeTabIndex, loggedIn) {
-        PagedList<MessageItem>(keyOf = { messageKey(it) }) { key ->
-            val offset = key?.toIntOrNull() ?: 0
-            val page = repo.messages(
-                offset = offset,
-                listType = tab.listType,
-                messageType = tab.messageType,
-                limit = 20,
-            )
-            val hasMore = page.hasMore && page.messages.isNotEmpty()
-            PageResult(
-                items = page.messages,
-                nextKey = if (hasMore) (offset + page.messages.size).toString() else null,
-                hasMore = hasMore,
-            )
-        }
-    }
-    LaunchedEffect(pager) { if (loggedIn && !tab.official) pager.initialLoad() }
-
-    SubPageScaffold(title = "消息中心", onBack = { navigator.pop() }) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner)) {
-            Column(Modifier.fillMaxSize()) {
-                AppTabRow(
-                    tabs = MESSAGE_TABS.map { it.label },
-                    selectedTabIndex = safeTabIndex,
-                    onTabSelected = { tabIndex = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                )
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    when {
-                        tab.official -> OfficialMessagesContent(navigator = navigator, bottomInset = bottomInset)
-                        !loggedIn -> LoginRequiredView(
-                            message = "登录后才能查看消息通知",
-                            onLogin = { navigator.push(Screen.Login) },
-                        )
-                        pager.isLoading && pager.items.isEmpty() -> LoadingView()
-                        pager.error != null && pager.items.isEmpty() -> ErrorView(
-                            message = pager.error.orEmpty(),
-                            onRetry = { pager.retry(scope) },
-                        )
-                        pager.items.isEmpty() -> EmptyView("暂时没有新消息")
-                        else -> LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = 12.dp,
-                                end = 12.dp,
-                                top = 8.dp,
-                                bottom = 20.dp + bottomInset,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(pager.items, key = { messageKey(it) }) { item ->
-                                val messageTarget: Screen? = when {
-                                    item.linkId != 0L -> Screen.Post(item.linkId)
-                                    item.user.userId.isNotBlank() ->
-                                        Screen.User(item.user.userId, item.user.displayName)
-                                    else -> null
-                                }
-                                MessageCard(
-                                    item = item,
-                                    target = messageTarget,
-                                    onClick = { if (messageTarget != null) navigator.push(messageTarget) },
-                                )
-                            }
-                            item(key = "message_footer") { PagerFooter(pager) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** 官方消息列表：offset + lastval（上一页最后一条 timestamp）分页，匿名可读。 */
-@Composable
-private fun OfficialMessagesContent(navigator: AppNavigator, bottomInset: Dp) {
-    val repo = Graph.repo
-    val scope = rememberCoroutineScope()
-    val toast = rememberToaster()
-    val pager = remember {
+    // 顶部标签与下方内容共用同一个 pagerState：左右滑动切换 Tab，点击标签时平滑滚动到对应页
+    val pagerState = rememberPagerState(initialPage = safeTabIndex) { MESSAGE_TABS.size }
+    // 每个 Tab 各自的分页器与列表滚动位置：滑走再滑回来不重新加载，列表还停在原来的位置
+    val messagePagers = remember(loggedIn) { arrayOfNulls<PagedList<MessageItem>>(MESSAGE_TABS.size) }
+    val listStates = remember { List(MESSAGE_TABS.size) { LazyListState() } }
+    val officialPager = remember {
         PagedList<OfficialMessage>(keyOf = { officialMessageKey(it) }) { key ->
             val offset = key?.substringBefore('|')?.toIntOrNull() ?: 0
             val lastval = key?.substringAfter('|', "") ?: ""
@@ -199,6 +128,134 @@ private fun OfficialMessagesContent(navigator: AppNavigator, bottomInset: Dp) {
             )
         }
     }
+    val officialListState = remember { LazyListState() }
+
+    // 左右滑动后同步顶部选中分段（点击标签切换时也会收敛到同一页，不重复触发加载）
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { page ->
+            tabIndex = page.coerceIn(0, MESSAGE_TABS.lastIndex)
+        }
+    }
+
+    SubPageScaffold(title = "消息中心", onBack = { navigator.pop() }) { inner ->
+        Box(Modifier.fillMaxSize().padding(inner)) {
+            Column(Modifier.fillMaxSize()) {
+                AppTabRow(
+                    tabs = MESSAGE_TABS.map { it.label },
+                    selectedTabIndex = safeTabIndex,
+                    onTabSelected = { index ->
+                        tabIndex = index
+                        if (index != pagerState.currentPage) {
+                            scope.launch { pagerState.animateScrollToPage(index) }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    key = { it },
+                ) { page ->
+                    val tab = MESSAGE_TABS[page]
+                    when {
+                        tab.official -> OfficialMessagesContent(
+                            navigator = navigator,
+                            bottomInset = bottomInset,
+                            pager = officialPager,
+                            listState = officialListState,
+                        )
+                        !loggedIn -> LoginRequiredView(
+                            message = "登录后才能查看消息通知",
+                            onLogin = { navigator.push(Screen.Login) },
+                        )
+                        else -> {
+                            val pager = messagePagers[page] ?: PagedList<MessageItem>(
+                                keyOf = { messageKey(it) },
+                            ) { key ->
+                                val offset = key?.toIntOrNull() ?: 0
+                                val result = repo.messages(
+                                    offset = offset,
+                                    listType = tab.listType,
+                                    messageType = tab.messageType,
+                                    limit = 20,
+                                )
+                                val hasMore = result.hasMore && result.messages.isNotEmpty()
+                                PageResult(
+                                    items = result.messages,
+                                    nextKey = if (hasMore) (offset + result.messages.size).toString() else null,
+                                    hasMore = hasMore,
+                                )
+                            }.also { messagePagers[page] = it }
+                            LaunchedEffect(pager) { pager.initialLoad() }
+                            MessageListContent(
+                                navigator = navigator,
+                                bottomInset = bottomInset,
+                                pager = pager,
+                                listState = listStates[page],
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 单个消息 Tab 的列表：加载中 / 错误重试 / 空态 / 消息卡片列表 + 分页页脚。 */
+@Composable
+private fun MessageListContent(
+    navigator: AppNavigator,
+    bottomInset: Dp,
+    pager: PagedList<MessageItem>,
+    listState: LazyListState,
+) {
+    val scope = rememberCoroutineScope()
+    when {
+        pager.isLoading && pager.items.isEmpty() -> LoadingView()
+        pager.error != null && pager.items.isEmpty() -> ErrorView(
+            message = pager.error.orEmpty(),
+            onRetry = { pager.retry(scope) },
+        )
+        pager.items.isEmpty() -> EmptyView("暂时没有新消息")
+        else -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = 8.dp,
+                bottom = 20.dp + bottomInset,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(pager.items, key = { messageKey(it) }) { item ->
+                val messageTarget: Screen? = when {
+                    item.linkId != 0L -> Screen.Post(item.linkId)
+                    item.user.userId.isNotBlank() ->
+                        Screen.User(item.user.userId, item.user.displayName)
+                    else -> null
+                }
+                MessageCard(
+                    item = item,
+                    target = messageTarget,
+                    onClick = { if (messageTarget != null) navigator.push(messageTarget) },
+                )
+            }
+            item(key = "message_footer") { PagerFooter(pager) }
+        }
+    }
+}
+
+/** 官方消息列表：offset + lastval（上一页最后一条 timestamp）分页，匿名可读。 */
+@Composable
+private fun OfficialMessagesContent(
+    navigator: AppNavigator,
+    bottomInset: Dp,
+    pager: PagedList<OfficialMessage>,
+    listState: LazyListState,
+) {
+    val scope = rememberCoroutineScope()
+    val toast = rememberToaster()
     LaunchedEffect(pager) { pager.initialLoad() }
 
     when {
@@ -210,6 +267,7 @@ private fun OfficialMessagesContent(navigator: AppNavigator, bottomInset: Dp) {
         pager.items.isEmpty() -> EmptyView("暂时没有官方消息")
         else -> LazyColumn(
             modifier = Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 20.dp + bottomInset),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

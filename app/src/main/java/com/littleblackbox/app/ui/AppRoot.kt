@@ -174,6 +174,14 @@ private const val HERO_CONTENT_FADE_END = 0.9f
 private const val HERO_SURFACE_FADE_END = 0.18f
 
 /**
+ * 卡片缩放转场退场时内容的淡出区间（按转场进度）：进度高于 [HERO_EXIT_CONTENT_FADE_START] 时内容保持完全显示，
+ * 收缩到卡片附近才快速淡出。不能沿用入场的曲线在退场开头就把内容淡掉——
+ * 那样整页会先变成一块空白面板再收缩，返回列表时看起来就是闪一下白。
+ */
+private const val HERO_EXIT_CONTENT_FADE_START = 0.35f
+private const val HERO_EXIT_CONTENT_FADE_END = 0.12f
+
+/**
  * 卡片缩放转场的容器缩放比例：进度 0（卡片状态）时缩到卡片尺寸，进度 1（全屏）时为 1。
  * 宽 / 高分别按卡片矩形与全屏尺寸求出比例，使容器在起点正好覆盖卡片矩形。
  */
@@ -199,6 +207,14 @@ internal fun heroCardCornerRadius(progress: Float, cornerRadiusPx: Float): Float
 internal fun heroContentAlpha(progress: Float): Float =
     ((progress - HERO_CONTENT_FADE_START) / (HERO_CONTENT_FADE_END - HERO_CONTENT_FADE_START))
         .coerceIn(0f, 1f)
+
+/**
+ * 卡片缩放转场退场时的内容透明度：进度 1（全屏）到 0.35 之间内容保持完全显示、随容器一起收缩，
+ * 最后一段（0.35 → 0.12）再快速淡出交还给底层卡片，避免出现整页空白面板的闪白。
+ */
+internal fun heroExitContentAlpha(progress: Float): Float =
+    ((progress.coerceIn(0f, 1f) - HERO_EXIT_CONTENT_FADE_END) /
+        (HERO_EXIT_CONTENT_FADE_START - HERO_EXIT_CONTENT_FADE_END)).coerceIn(0f, 1f)
 
 /**
  * 卡片缩放转场的容器底部面板透明度：进度 0（卡片状态）时面板透明，露出底层列表里原位的卡片本身，
@@ -430,6 +446,8 @@ fun AppRoot() {
                     backStack = backStack,
                     navigator = navigator,
                     modifier = Modifier.fillMaxSize(),
+                    // 设置里可关闭「一镜到底动画」，关闭后二级页面统一回退为普通的左右滑入滑出
+                    allowCardTransition = ui.heroTransitionEnabled,
                 )
             }
             }
@@ -528,7 +546,7 @@ private fun DetailStack(
     backStack: List<Screen>,
     navigator: AppNavigator,
     modifier: Modifier = Modifier,
-    /** 是否启用列表卡片「一镜到底」转场：单栏模式启用；平行窗口左右分栏时坐标不在同一栏，回退为滑入滑出。 */
+    /** 是否启用列表卡片「一镜到底」转场：单栏模式按设置开关启用；平行窗口左右分栏时坐标不在同一栏，回退为滑入滑出。 */
     allowCardTransition: Boolean = true,
 ) {
     val exiting = navigator.exiting
@@ -589,6 +607,12 @@ private fun DetailSlot(
     }?.takeIf { allowCardTransition && it.width > 1f && it.height > 1f }
     // 是否处于退场（播放收缩 / 滑出动画）
     val exiting = entry.exitId != null
+    // 卡片缩放转场的内容透明度：入场用「面板先展开、内容再淡入」，退场用「内容随页面一起收缩、末尾再淡出」
+    val heroContentAlphaAt: (Float) -> Float = if (exiting) {
+        { p -> heroExitContentAlpha(p) }
+    } else {
+        { p -> heroContentAlpha(p) }
+    }
     val cornerRadiusPx = with(LocalDensity.current) { CARD_HERO_CORNER_RADIUS.toPx() }
     val pageSurface = MiuixTheme.colorScheme.surface
     val cardSurface = MiuixTheme.colorScheme.surfaceContainer
@@ -658,7 +682,7 @@ private fun DetailSlot(
             .then(
                 if (heroOrigin != null) {
                     Modifier.drawBehind {
-                        drawRect(lerp(cardSurface, pageSurface, heroContentAlpha(progress.value)))
+                        drawRect(lerp(cardSurface, pageSurface, heroContentAlphaAt(progress.value)))
                     }
                 } else {
                     Modifier.background(pageSurface)
@@ -683,7 +707,7 @@ private fun DetailSlot(
         // 返回时正文先淡出、面板缩回卡片位置并淡出，露出底层原位的卡片，避免整页文字被压扁 / 缩小的割裂感
         Box(
             Modifier.fillMaxSize().graphicsLayer {
-                alpha = if (heroOrigin != null) heroContentAlpha(progress.value) else 1f
+                alpha = if (heroOrigin != null) heroContentAlphaAt(progress.value) else 1f
             },
         ) {
             when (screen) {

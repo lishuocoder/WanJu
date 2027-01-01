@@ -1,7 +1,11 @@
 package com.littleblackbox.app.ui.pages
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -33,13 +38,17 @@ import com.littleblackbox.app.ui.components.LevelBadge
 import com.littleblackbox.app.ui.components.MiuixIcon
 import com.littleblackbox.app.ui.components.formatCount
 import com.littleblackbox.app.ui.components.formatTime
+import com.littleblackbox.app.ui.components.rememberToaster
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.LikeFill
 import top.yukonga.miuix.kmp.icon.symbol.ReplyAll
 import top.yukonga.miuix.kmp.icon.symbol.Report
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 楼层子评论的展开状态：已加载的额外回复 + 分页游标 + 加载/错误态。 */
@@ -129,11 +138,11 @@ internal fun FloorView(
     supported: (Comment) -> Boolean,
     onLike: (Comment) -> Unit,
     onReply: (floorRoot: Comment, target: Comment) -> Unit,
+    onLongClick: (Comment) -> Unit,
     onUserClick: (Comment) -> Unit,
     onOpenImages: (List<String>, Int) -> Unit,
     onExpandSub: (Comment, Boolean) -> Unit,
     onDelete: (Comment) -> Unit,
-    onReport: (Comment) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
     val root = floor.root
@@ -150,12 +159,12 @@ internal fun FloorView(
             supported = supported(root),
             onLike = { onLike(root) },
             onReply = { onReply(root, root) },
+            onLongClick = { onLongClick(root) },
             onUserClick = { onUserClick(root) },
             showOwnerBadge = root.isLinkOwner,
             canDelete = canDelete(root),
             onDelete = { onDelete(root) },
             onOpenImages = onOpenImages,
-            onReport = { onReport(root) },
         )
         if (showBox) {
             Spacer(Modifier.height(8.dp))
@@ -175,13 +184,13 @@ internal fun FloorView(
                         supported = supported(reply),
                         onLike = { onLike(reply) },
                         onReply = { onReply(root, reply) },
+                        onLongClick = { onLongClick(reply) },
                         onUserClick = { onUserClick(reply) },
                         showOwnerBadge = reply.isLinkOwner,
                         compact = true,
                         canDelete = canDelete(reply),
                         onDelete = { onDelete(reply) },
                         onOpenImages = onOpenImages,
-                        onReport = { onReport(reply) },
                     )
                 }
                 when {
@@ -228,13 +237,13 @@ private fun CommentRow(
     supported: Boolean,
     onLike: () -> Unit,
     onReply: () -> Unit,
+    onLongClick: () -> Unit,
     onUserClick: () -> Unit,
     showOwnerBadge: Boolean,
     compact: Boolean = false,
     canDelete: Boolean = false,
     onDelete: (() -> Unit)? = null,
     onOpenImages: (List<String>, Int) -> Unit = { _, _ -> },
-    onReport: (() -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     Row(Modifier.fillMaxWidth()) {
@@ -245,13 +254,18 @@ private fun CommentRow(
             contentDescription = "${comment.user.displayName} 的头像",
         )
         Spacer(Modifier.width(if (compact) 8.dp else 10.dp))
-        // 点击评论内容区域直接回复：带点击的区域覆盖用户名、正文、图片与时间，
+        // 点击评论内容区域直接回复，长按弹出操作菜单（复制 / 举报）：带手势的区域覆盖用户名、正文、图片与时间，
         // 点赞 / 回复 / 删除按钮子项自身可点击，会优先消费点击事件，不会误触发。
         Column(
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(10.dp))
-                .clickable(onClick = onReply),
+                .combinedClickable(
+                    onClick = onReply,
+                    onClickLabel = "回复评论",
+                    onLongClickLabel = "评论操作",
+                    onLongClick = onLongClick,
+                ),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -276,10 +290,7 @@ private fun CommentRow(
             }
             Spacer(Modifier.height(4.dp))
             EmojiText(
-                text = buildString {
-                    if (comment.replyToName.isNotBlank()) append("回复 @${comment.replyToName}：")
-                    append(comment.text)
-                },
+                text = commentDisplayText(comment),
                 style = if (compact) MiuixTheme.textStyles.body2 else MiuixTheme.textStyles.body1,
                 color = colors.onSurface,
             )
@@ -324,17 +335,6 @@ private fun CommentRow(
                 ) {
                     MiuixIcon(MiuixIcons.Symbol.ReplyAll, "回复", Modifier.size(16.dp), colors.onSurfaceVariantActions)
                 }
-                if (onReport != null) {
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onReport)
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
-                    ) {
-                        MiuixIcon(MiuixIcons.Symbol.Report, "举报", Modifier.size(15.dp), colors.onSurfaceVariantActions)
-                    }
-                }
                 if (canDelete && onDelete != null) {
                     Spacer(Modifier.width(6.dp))
                     Row(
@@ -354,6 +354,126 @@ private fun CommentRow(
                     }
                 }
             }
+        }
+    }
+}
+
+/** 评论展示文本：楼中楼回复带「回复 @xxx：」前缀；复制评论时写入剪贴板的也是它。 */
+internal fun commentDisplayText(comment: Comment): String = buildString {
+    val replyTo = comment.replyToName.trim()
+    if (replyTo.isNotBlank()) append("回复 @").append(replyTo).append("：")
+    append(comment.text.trim())
+}
+
+/** 可复制的评论文本：只有图片没有文字的评论返回空串，由界面提示不可复制。 */
+internal fun commentCopyText(comment: Comment): String =
+    if (comment.text.isBlank()) "" else commentDisplayText(comment)
+
+/** 评论长按菜单：展示评论摘要，提供「复制评论内容」「举报评论」操作。 */
+@Composable
+internal fun CommentActionDialog(
+    comment: Comment,
+    onReport: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val toast = rememberToaster()
+    val colors = MiuixTheme.colorScheme
+    val preview = commentDisplayText(comment)
+    val copyText = commentCopyText(comment)
+
+    fun copyToClipboard() {
+        val ok = runCatching {
+            val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            manager.setPrimaryClip(ClipData.newPlainText("评论", copyText))
+        }.isSuccess
+        toast(if (ok) "评论已复制" else "复制失败，请稍后重试")
+        if (ok) onDismiss()
+    }
+
+    OverlayDialog(
+        show = true,
+        title = "评论操作",
+        onDismissRequest = onDismiss,
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (preview.isNotBlank()) {
+                Text(
+                    text = "${comment.user.displayName}：$preview",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colors.onBackgroundVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.surfaceContainerHigh)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+            }
+            if (copyText.isNotEmpty()) {
+                CommentActionRow(
+                    symbol = MiuixIcons.Symbol.Copy,
+                    title = "复制评论内容",
+                    summary = "把这条评论的文字复制到剪贴板",
+                    onClick = { copyToClipboard() },
+                )
+            } else {
+                Text(
+                    text = "这条评论只有图片，没有可复制的文字",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colors.onBackgroundVariant,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                )
+            }
+            if (onReport != null) {
+                CommentActionRow(
+                    symbol = MiuixIcons.Symbol.Report,
+                    title = "举报评论",
+                    summary = "该评论存在违规内容，提交给管理员处理",
+                    onClick = onReport,
+                )
+            }
+            ActionTextButton(
+                text = "取消",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** 评论长按菜单里的操作行：图标 + 标题 + 说明。 */
+@Composable
+private fun CommentActionRow(
+    symbol: VariableSymbol,
+    title: String,
+    summary: String,
+    onClick: () -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surfaceContainerHigh)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MiuixIcon(symbol, null, Modifier.size(22.dp), colors.primary)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.subtitle,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = summary,
+                style = MiuixTheme.textStyles.footnote2,
+                color = colors.onBackgroundVariant,
+            )
         }
     }
 }

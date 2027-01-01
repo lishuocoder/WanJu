@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -86,6 +87,7 @@ import com.littleblackbox.app.data.BOTTOM_BAR_LIQUID_GLASS
 import com.littleblackbox.app.data.CommentFloor
 import com.littleblackbox.app.data.EmojiCatalog
 import com.littleblackbox.app.data.FavFolder
+import com.littleblackbox.app.data.GameDetail
 import com.littleblackbox.app.data.Graph
 import com.littleblackbox.app.data.LinkItem
 import com.littleblackbox.app.data.XhhEmoji
@@ -105,6 +107,7 @@ import com.littleblackbox.app.ui.components.ActionTextButton
 import com.littleblackbox.app.ui.components.AppTabRow
 import com.littleblackbox.app.ui.components.Avatar
 import com.littleblackbox.app.ui.components.BackIconButton
+import com.littleblackbox.app.ui.components.CardBounds
 import com.littleblackbox.app.ui.components.CommentImages
 import com.littleblackbox.app.ui.components.EmojiText
 import com.littleblackbox.app.ui.components.ErrorView
@@ -113,6 +116,7 @@ import com.littleblackbox.app.ui.components.ImageGrid
 import com.littleblackbox.app.ui.components.ImageViewer
 import com.littleblackbox.app.ui.components.LevelBadge
 import com.littleblackbox.app.ui.components.LoadingView
+import com.littleblackbox.app.ui.components.LocalCardTransitionController
 import com.littleblackbox.app.ui.components.LocalStatusBarScrimController
 import com.littleblackbox.app.ui.components.LoginRequiredView
 import com.littleblackbox.app.ui.components.MiuixIcon
@@ -129,6 +133,8 @@ import com.littleblackbox.app.ui.components.maxLengthInput
 import com.littleblackbox.app.ui.components.maxLinesInput
 import com.littleblackbox.app.ui.components.needsLogin
 import com.littleblackbox.app.ui.components.nonTopWindowInsets
+import com.littleblackbox.app.ui.components.openFromCard
+import com.littleblackbox.app.ui.components.recordCardBounds
 import com.littleblackbox.app.ui.components.rememberBarBackdrop
 import com.littleblackbox.app.ui.components.rememberFloatingBarBlurStyle
 import com.littleblackbox.app.ui.components.rememberHideHeaderConnection
@@ -141,6 +147,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -151,6 +158,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
@@ -280,6 +288,7 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
     var deletePostBusy by remember(linkId) { mutableStateOf(false) }
     var deleteCommentTarget by remember(linkId) { mutableStateOf<Comment?>(null) }
     var deleteCommentBusy by remember(linkId) { mutableStateOf(false) }
+    var commentMenuTarget by remember(linkId) { mutableStateOf<Comment?>(null) }
     var reportTarget by remember(linkId) { mutableStateOf<ReportTarget?>(null) }
     var authorCardTarget by remember(linkId) { mutableStateOf<AuthorCardTarget?>(null) }
 
@@ -1005,20 +1014,11 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                                 supported = { c -> supportOverrides[c.id] ?: c.supported },
                                 onLike = { c -> toggleSupport(c) },
                                 onReply = { root, target -> startReply(root, target) },
+                                onLongClick = { c -> commentMenuTarget = c },
                                 onUserClick = { c -> authorCardTarget = AuthorCardTarget(c.user.userId, c.user.displayName, commentId = c.id) },
                                 onOpenImages = { images, index -> preview = images to index },
                                 onExpandSub = { root, loadMore -> loadSubComments(root, loadMore) },
                                 onDelete = { c -> deleteCommentTarget = c },
-                                onReport = { c ->
-                                    if (requireLogin()) {
-                                        reportTarget = ReportTarget(
-                                            linkId = linkId,
-                                            commentId = c.id,
-                                            author = c.user,
-                                            preview = c.text,
-                                        )
-                                    }
-                                },
                             )
                         }
                         item(key = "c_floors_footer") {
@@ -1068,6 +1068,10 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                             onTopicClick = { openTopic(it) },
                             onOpenVideo = { url -> videoUrl = url },
                             onOpenImages = { images, index -> preview = images to index },
+                            // 正文游戏卡片：点击直达游戏详情页（名称优先用卡片加载到的官方名称）
+                            onGameClick = { card, name ->
+                                navigator.push(Screen.Game(card.appId, name.ifBlank { card.name }, card.gameType.ifBlank { "pc" }))
+                            },
                         )
                     }
 
@@ -1105,20 +1109,11 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
                             supported = { c -> supportOverrides[c.id] ?: c.supported },
                             onLike = { c -> toggleSupport(c) },
                             onReply = { root, target -> startReply(root, target) },
+                            onLongClick = { c -> commentMenuTarget = c },
                             onUserClick = { c -> authorCardTarget = AuthorCardTarget(c.user.userId, c.user.displayName, commentId = c.id) },
                             onOpenImages = { images, index -> preview = images to index },
                             onExpandSub = { root, loadMore -> loadSubComments(root, loadMore) },
                             onDelete = { c -> deleteCommentTarget = c },
-                            onReport = { c ->
-                                if (requireLogin()) {
-                                    reportTarget = ReportTarget(
-                                        linkId = linkId,
-                                        commentId = c.id,
-                                        author = c.user,
-                                        preview = c.text,
-                                    )
-                                }
-                            },
                         )
                     }
 
@@ -1419,6 +1414,25 @@ fun PostDetailPage(linkId: Long, navigator: AppNavigator) {
         }
     }
 
+    // 评论长按弹出的操作菜单：复制评论内容 / 举报评论
+    commentMenuTarget?.let { target ->
+        CommentActionDialog(
+            comment = target,
+            onReport = {
+                commentMenuTarget = null
+                if (requireLogin()) {
+                    reportTarget = ReportTarget(
+                        linkId = linkId,
+                        commentId = target.id,
+                        author = target.user,
+                        preview = target.text,
+                    )
+                }
+            },
+            onDismiss = { commentMenuTarget = null },
+        )
+    }
+
     // 举报帖子 / 评论弹窗
     reportTarget?.let { target ->
         PostReportDialog(
@@ -1534,6 +1548,7 @@ private fun PostHeader(
     onTopicClick: (Topic) -> Unit,
     onOpenVideo: (String) -> Unit,
     onOpenImages: (List<String>, Int) -> Unit,
+    onGameClick: (PostBlock.GameCard, String) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
     val body = remember(link.rawText) { parsePostBody(link.rawText) }
@@ -1601,10 +1616,17 @@ private fun PostHeader(
             Spacer(Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(paragraphSpacing)) {
                 blocks.forEach { block ->
-                    PostBlockView(block, bodyFontSp, bodyLineHeight, lineHeightX) { url ->
-                        val index = images.indexOf(url)
-                        if (index >= 0) onOpenImages(images, index) else onOpenImages(listOf(url), 0)
-                    }
+                    PostBlockView(
+                        block = block,
+                        bodyFontSp = bodyFontSp,
+                        bodyLineHeight = bodyLineHeight,
+                        lineHeightX = lineHeightX,
+                        onImageClick = { url ->
+                            val index = images.indexOf(url)
+                            if (index >= 0) onOpenImages(images, index) else onOpenImages(listOf(url), 0)
+                        },
+                        onGameClick = onGameClick,
+                    )
                 }
             }
         }
@@ -1687,6 +1709,7 @@ private fun PostBlockView(
     bodyLineHeight: TextUnit,
     lineHeightX: Float,
     onImageClick: (String) -> Unit,
+    onGameClick: (PostBlock.GameCard, String) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
     when (block) {
@@ -1769,6 +1792,148 @@ private fun PostBlockView(
             fontWeight = if (block.bold) FontWeight.Bold else null,
             color = colors.onSurface,
         )
+        is PostBlock.GameCard -> GameCardBlock(block = block, onClick = onGameClick)
+    }
+}
+
+/**
+ * 正文里的小黑盒游戏卡片：封面 + 名称 + 评分/心愿单人数 + 价格（免费 / 现价 / 原价划线 / 折扣），点击直达游戏详情页。
+ * 解析阶段只保证拿到 appId，名称、封面、评分与价格按 appId 调游戏详情接口补全；加载中或接口失败时退回解析时已有的名称/封面。
+ */
+@Composable
+private fun GameCardBlock(
+    block: PostBlock.GameCard,
+    onClick: (PostBlock.GameCard, String) -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    val transition = LocalCardTransitionController.current
+    val cardBounds = remember { CardBounds() }
+    val gameType = block.gameType.ifBlank { "pc" }
+    var detail by remember(block.appId, gameType) { mutableStateOf<GameDetail?>(null) }
+    LaunchedEffect(block.appId, gameType) {
+        if (block.appId <= 0L) return@LaunchedEffect
+        try {
+            detail = Graph.repo.gameDetail(block.appId, gameType)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // 补全失败不打断正文：保留解析阶段拿到的名称 / 封面，仍可点击进入详情页
+        }
+    }
+    val name = detail?.name?.trim().orEmpty()
+        .ifBlank { block.name.trim() }
+        .ifBlank { "游戏 #${block.appId}" }
+    val cover = detail?.cover.orEmpty().ifBlank { detail?.icon.orEmpty() }.ifBlank { block.image }
+    val score = detail?.score.orEmpty()
+    val followNum = detail?.followNum ?: 0
+    val target: Screen? = if (block.appId > 0L) Screen.Game(block.appId, name, gameType) else null
+    Card(
+        modifier = Modifier.fillMaxWidth().recordCardBounds(cardBounds),
+        onClick = { transition.openFromCard(target, cardBounds) { onClick(block, name) } },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            XImage(
+                url = cover,
+                modifier = Modifier.width(116.dp).height(66.dp),
+                cornerRadius = 10.dp,
+                contentDescription = name.ifBlank { "游戏封面" },
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = name,
+                    style = MiuixTheme.textStyles.subtitle,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (score.isNotBlank() || followNum > 0) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (score.isNotBlank()) {
+                            Text(
+                                text = "$score 分",
+                                style = MiuixTheme.textStyles.footnote1,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primary,
+                                maxLines = 1,
+                            )
+                        }
+                        if (followNum > 0) {
+                            if (score.isNotBlank()) {
+                                Text(
+                                    text = " · ",
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = colors.onBackgroundVariant,
+                                )
+                            }
+                            Text(
+                                text = "${formatCount(followNum)} 人在心愿单",
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = colors.onBackgroundVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                val isFree = detail?.isFree == true
+                val priceCurrent = detail?.price?.current.orEmpty()
+                val priceInitial = detail?.price?.original.orEmpty()
+                val discount = detail?.price?.discount ?: 0
+                if (isFree || priceCurrent.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isFree) {
+                            Text(
+                                text = "免费",
+                                style = MiuixTheme.textStyles.footnote1,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primary,
+                                maxLines = 1,
+                            )
+                        } else {
+                            Text(
+                                text = "¥$priceCurrent",
+                                style = MiuixTheme.textStyles.footnote1,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                            )
+                            if (priceInitial.isNotBlank() && priceInitial != priceCurrent) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "¥$priceInitial",
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = colors.onBackgroundVariant,
+                                    textDecoration = TextDecoration.LineThrough,
+                                    maxLines = 1,
+                                )
+                            }
+                            if (discount > 0) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "-$discount%",
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onPrimary,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(colors.primary)
+                                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            MiuixIcon(MiuixIcons.Symbol.ChevronForward, null, Modifier.size(18.dp), colors.onBackgroundVariant)
+        }
     }
 }
 

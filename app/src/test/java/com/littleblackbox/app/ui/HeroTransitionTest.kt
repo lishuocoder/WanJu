@@ -95,6 +95,32 @@ class HeroTransitionTest {
     }
 
     @Test
+    fun heroExitContentAlpha_staysOpaqueWhileShrinkingThenFadesAtEnd() {
+        // 退场开头（全屏）内容完全显示，不会先淡成一整页白板
+        assertEquals(1f, heroExitContentAlpha(1f), 0f)
+        assertEquals(1f, heroExitContentAlpha(0.8f), 0f)
+        assertEquals(1f, heroExitContentAlpha(0.35f), 0f)
+        // 收缩到卡片附近才开始淡出
+        val mid = heroExitContentAlpha(0.235f)
+        assertTrue("退场末尾淡出中段应部分显示", mid > 0f && mid < 1f)
+        assertEquals(0f, heroExitContentAlpha(0.12f), 0f)
+        assertEquals(0f, heroExitContentAlpha(0f), 0f)
+        // 超出范围时夹紧
+        assertEquals(0f, heroExitContentAlpha(-1f), 0f)
+        assertEquals(1f, heroExitContentAlpha(2f), 0f)
+    }
+
+    @Test
+    fun heroExitContentAlpha_isMonotonicIncreasing() {
+        var prev = -1f
+        for (i in 0..100) {
+            val v = heroExitContentAlpha(i / 100f)
+            assertTrue("退场内容透明度应随进度单调不减", v >= prev)
+            prev = v
+        }
+    }
+
+    @Test
     fun heroSurfaceAlpha_isTransparentAtCardAndOpaqueOnceExpanding() {
         // 卡片状态：面板透明，露出底层原位的真实卡片
         assertEquals(0f, heroSurfaceAlpha(0f), 0f)

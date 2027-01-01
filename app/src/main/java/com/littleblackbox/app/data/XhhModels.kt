@@ -204,6 +204,20 @@ sealed interface PostBlock {
     ) : PostBlock {
         override val text: String get() = caption
     }
+
+    /**
+     * 正文里插入的游戏卡片：小黑盒网页端文章中的游戏卡片在正文块里是 `type = game_card` + `appid`，
+     * 或在 HTML 里是带 `data-type="game_card"` / `mention-game` 标记的 `<img>`。
+     * 名称、封面、价格等在展示时按 [appId] 补全，点开直达游戏详情页。
+     */
+    data class GameCard(
+        val appId: Long,
+        val gameType: String = "pc",
+        val name: String = "",
+        val image: String = "",
+    ) : PostBlock {
+        override val text: String get() = name
+    }
 }
 
 /** 帖子正文（由 text 字段解析出的段落、图片与保留 HTML 结构的正文块）。 */

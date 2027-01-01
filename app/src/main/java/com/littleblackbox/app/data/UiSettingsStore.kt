@@ -41,6 +41,8 @@ data class UiSettings(
     val articleParagraphSpacingDp: Int = 20,
     /** 启动时自动检查更新：进入应用时静默请求 GitHub 最新正式版，有新版本弹窗提示。 */
     val autoCheckUpdate: Boolean = true,
+    /** 一镜到底动画：点开卡片时详情从卡片位置放大到全屏、返回时收回卡片；关闭后改为普通的滑入滑出。 */
+    val heroTransitionEnabled: Boolean = true,
 )
 
 class UiSettingsStore(context: Context) {
@@ -72,6 +74,7 @@ class UiSettingsStore(context: Context) {
             .putInt(KEY_ARTICLE_LINE_HEIGHT, next.articleLineHeightX100.coerceIn(120, 240))
             .putInt(KEY_ARTICLE_PARAGRAPH_SPACING, next.articleParagraphSpacingDp.coerceIn(8, 40))
             .putBoolean(KEY_AUTO_CHECK_UPDATE, next.autoCheckUpdate)
+            .putBoolean(KEY_HERO_TRANSITION, next.heroTransitionEnabled)
             .apply()
     }
 
@@ -92,6 +95,7 @@ class UiSettingsStore(context: Context) {
         articleLineHeightX100 = prefs.getInt(KEY_ARTICLE_LINE_HEIGHT, 176).coerceIn(120, 240),
         articleParagraphSpacingDp = prefs.getInt(KEY_ARTICLE_PARAGRAPH_SPACING, 20).coerceIn(8, 40),
         autoCheckUpdate = prefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true),
+        heroTransitionEnabled = prefs.getBoolean(KEY_HERO_TRANSITION, true),
     )
 
     /** 读取底栏样式；首次从旧版本升级时沿用原来的「悬浮底栏」开关（默认开启 → 悬浮样式）。 */
@@ -121,5 +125,6 @@ class UiSettingsStore(context: Context) {
         private const val KEY_ARTICLE_LINE_HEIGHT = "article_line_height_x100"
         private const val KEY_ARTICLE_PARAGRAPH_SPACING = "article_paragraph_spacing_dp"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
+        private const val KEY_HERO_TRANSITION = "hero_transition_enabled"
     }
 }

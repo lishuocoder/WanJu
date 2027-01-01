@@ -68,7 +68,8 @@ private const val DEFAULT_ARTICLE_PARAGRAPH_DP = 20
 
 /**
  * 设置页：
- * - 界面布局：首页信息流样式（列表 / 瀑布流）/ 顶栏 / 底部导航栏（经典、悬浮胶囊、OS4 玻璃、液体玻璃四种样式）/
+ * - 界面布局：首页信息流样式（列表 / 瀑布流）/ 一镜到底动画开关 / 顶栏 /
+ *   底部导航栏（经典、悬浮胶囊、OS4 玻璃、液体玻璃四种样式）/
  *   悬浮工具栏 / 悬浮按钮 / FPS 监视器，对应 miuix 示例里的布局选项，全部即时生效并持久化在本机；
  * - 底栏排序：按住手柄上下拖动调整 4 个主页面在底栏上的顺序；
  * - 外观：主题模式（跟随系统 / 浅色 / 深色）；
@@ -124,6 +125,13 @@ fun SettingsPage(navigator: AppNavigator) {
                                 onSelectedIndexChange = { v ->
                                     uiStore.update { it.copy(homeFeedLayout = v) }
                                 },
+                            )
+                            ItemDivider()
+                            SwitchPreference(
+                                checked = s.heroTransitionEnabled,
+                                onCheckedChange = { v -> uiStore.update { it.copy(heroTransitionEnabled = v) } },
+                                title = "一镜到底动画",
+                                summary = "点开帖子 / 游戏等卡片时，详情从卡片位置放大到全屏、返回时收回卡片；关闭后改为普通的左右滑入滑出",
                             )
                             ItemDivider()
                             SwitchPreference(
