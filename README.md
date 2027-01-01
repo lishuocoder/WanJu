@@ -6,7 +6,7 @@
 应用图标为暖米白底 + 墨色对话气泡 + 琥珀播放三角，设计源文件见 `design/app-icon/icon.svg`。
 
 - 仓库地址：<https://github.com/lishuocoder/WanJu>
-- 最新安装包：[Releases](https://github.com/lishuocoder/WanJu/releases)（`WanJu-v2.1.0.apk`，Android 7.0+，约 12 MB）
+- 最新安装包：[Releases](https://github.com/lishuocoder/WanJu/releases)（`WanJu-v2.2.0.apk`，Android 7.0+，约 12 MB）
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
 
 > ⚠️ 本项目为**非官方**的个人学习项目，与小黑盒官方没有任何关联。所有内容版权归原作者与平台所有，请勿用于商业用途。
@@ -74,7 +74,7 @@ Kotlin + Jetpack Compose（Compose Multiplatform 1.13.0）、miuix 0.9.5（含�
 
 ## 下载安装
 
-前往 [Releases](https://github.com/lishuocoder/WanJu/releases) 下载最新版 `WanJu-v2.1.0.apk`（已签名，约 12 MB），支持 Android 7.0 及以上设备；也可以下载源码后按下文自行构建。
+前往 [Releases](https://github.com/lishuocoder/WanJu/releases) 下载最新版 `WanJu-v2.2.0.apk`（已签名，约 12 MB），支持 Android 7.0 及以上设备；也可以下载源码后按下文自行构建。
 
 ## 构建
 
